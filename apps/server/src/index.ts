@@ -5,6 +5,7 @@ import { env, hasTurnServer } from './config/env.js'
 import { registerErrorHandler } from './plugins/error-handler.js'
 import { authRoutes } from './modules/auth/routes.js'
 import { chatRoutes } from './modules/chat/routes.js'
+import { aiRoutes } from './modules/ai/routes.js'
 import { attachSockets } from './sockets/index.js'
 import { pool } from './db/drizzle.js'
 import { connectRedis, disconnectRedis } from './redis/client.js'
@@ -42,6 +43,7 @@ await connectRedis()
 app.decorate('io', await attachSockets(app))
 await app.register(authRoutes, { prefix: '/api/auth' })
 await app.register(chatRoutes, { prefix: '/api/chats' })
+await app.register(aiRoutes, { prefix: '/api/ai' })
 app.addHook('onClose', async () => {
   await pool.end()
   await disconnectRedis()

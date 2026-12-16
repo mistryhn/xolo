@@ -12,6 +12,11 @@ const envSchema = z.object({
   SERVER_PORT: z.coerce.number().int().positive().default(3000),
   WEB_ORIGIN: z.string().url().default('http://localhost:5173'),
   ICE_SERVERS: z.string().default('[{"urls":"stun:stun.l.google.com:19302"}]'),
+  AI_PROVIDER: z.enum(['gemini']).default('gemini'),
+  AI_API_KEY: z.string().min(1),
+  AI_MODEL: z.string().default('gemini-3.5-flash-lite'),
+  AI_EMBEDDING_MODEL: z.string().default('gemini-embedding-001'),
+  AI_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
 })
 
 export const env = envSchema.parse(process.env)

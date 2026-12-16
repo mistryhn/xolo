@@ -1,0 +1,22 @@
+meta {
+  name: AI Ping
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/api/ai/ping
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "prompt": "Reply with the single word: pong"
+  }
+}
