@@ -1,0 +1,15 @@
+meta {
+  name: AI Suggestions
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/chats/{{chatId}}/ai/suggestions
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}

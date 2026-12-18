@@ -31,7 +31,13 @@ async function geminiFetch<T>(path: string, body: unknown): Promise<T> {
 }
 
 export const geminiProvider: AiProvider = {
-  async generateText({ system, prompt, maxOutputTokens, temperature }: GenerateTextInput) {
+  async generateText({
+    system,
+    prompt,
+    maxOutputTokens,
+    temperature,
+    responseFormat,
+  }: GenerateTextInput) {
     const payload = await geminiFetch<GeminiGenerateResponse>(
       `models/${encodeURIComponent(env.AI_MODEL)}:generateContent`,
       {
@@ -40,6 +46,7 @@ export const geminiProvider: AiProvider = {
         generationConfig: {
           ...(maxOutputTokens ? { maxOutputTokens } : {}),
           ...(temperature !== undefined ? { temperature } : {}),
+          ...(responseFormat === 'json' ? { responseMimeType: 'application/json' } : {}),
         },
       },
     )

@@ -3,6 +3,7 @@ export type GenerateTextInput = {
   prompt: string
   maxOutputTokens?: number
   temperature?: number
+  responseFormat?: 'text' | 'json'
 }
 
 export interface AiProvider {

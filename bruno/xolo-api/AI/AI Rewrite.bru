@@ -1,0 +1,23 @@
+meta {
+  name: AI Rewrite
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/ai/rewrite
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "text": "hey can we meet tomorrow i need to talk about the project",
+    "tone": "formal"
+  }
+}

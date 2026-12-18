@@ -6,6 +6,7 @@ import { socket } from '../../lib/socket'
 import { fetchWithRetry } from '../../lib/fetchWithRetry'
 import { enqueueMessage } from '../../lib/messageQueue'
 import { useVideoCall } from './useVideoCall'
+import type { RewriteTone } from '@xolo/protocol'
 const api = import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
 
 export function ChatWindow({
@@ -40,7 +41,17 @@ export function ChatWindow({
   const setTyping = usePresenceStore((state) => state.setTyping)
   const [body, setBody] = useState('')
   const [sending, setSending] = useState(false)
+  const [suggestionState, setSuggestionState] = useState<{ chatId: string; items: string[] }>({
+    chatId: '',
+    items: [],
+  })
+  const suggestions =
+    activeChatId && suggestionState.chatId === activeChatId ? suggestionState.items : []
+  const [suggesting, setSuggesting] = useState(false)
+  const [rewriting, setRewriting] = useState(false)
+  const [rewriteTone, setRewriteTone] = useState<RewriteTone>('casual')
   const bottom = useRef<HTMLDivElement>(null)
+  const composer = useRef<HTMLInputElement>(null)
   const typingActive = useRef(false)
   const lastTypingSent = useRef(0)
   const partnerTyping = typingState?.typing ?? false
@@ -71,6 +82,58 @@ export function ChatWindow({
     },
     [activeChatId],
   )
+
+  const suggestReplies = useCallback(async () => {
+    if (!activeChatId || suggesting) return
+    const chatId = activeChatId
+    setSuggesting(true)
+    try {
+      const response = await fetchWithRetry(`${api}/api/chats/${chatId}/ai/suggestions`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        timeout: 30000,
+        retries: 1,
+      })
+      const json = await response.json()
+      if (!response.ok) throw new Error(json.error?.message ?? 'Could not suggest replies')
+      const next = Array.isArray(json.data?.suggestions) ? json.data.suggestions : []
+      setSuggestionState({ chatId, items: next })
+      onError('')
+    } catch (cause) {
+      onError(cause instanceof Error ? cause.message : 'Could not suggest replies')
+    } finally {
+      setSuggesting(false)
+    }
+  }, [activeChatId, onError, suggesting, token])
+
+  const rewriteDraft = useCallback(async () => {
+    const text = body.trim()
+    if (!text || rewriting) return
+    setRewriting(true)
+    try {
+      const response = await fetchWithRetry(`${api}/api/ai/rewrite`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ text, tone: rewriteTone }),
+        timeout: 30000,
+        retries: 1,
+      })
+      const json = await response.json()
+      if (!response.ok) throw new Error(json.error?.message ?? 'Could not rewrite message')
+      if (typeof json.data?.text === 'string') {
+        setBody(json.data.text)
+        composer.current?.focus()
+      }
+      onError('')
+    } catch (cause) {
+      onError(cause instanceof Error ? cause.message : 'Could not rewrite message')
+    } finally {
+      setRewriting(false)
+    }
+  }, [body, onError, rewriteTone, rewriting, token])
 
   if (!activeChatId)
     return (
@@ -204,6 +267,52 @@ export function ChatWindow({
         })}
         <div ref={bottom} />
       </div>
+      <div className="suggestion-bar" aria-live="polite">
+        <button
+          type="button"
+          className="suggest-button"
+          onClick={() => void suggestReplies()}
+          disabled={suggesting || messages.length === 0}
+        >
+          {suggesting ? 'Thinking…' : 'Suggest replies'}
+        </button>
+        <div className="rewrite-controls">
+          <select
+            className="rewrite-tone"
+            value={rewriteTone}
+            onChange={(e) => setRewriteTone(e.target.value as RewriteTone)}
+            aria-label="Rewrite tone"
+            disabled={rewriting}
+          >
+            <option value="shorter">Shorter</option>
+            <option value="friendlier">Friendlier</option>
+            <option value="formal">Formal</option>
+            <option value="casual">Casual</option>
+          </select>
+          <button
+            type="button"
+            className="suggest-button"
+            onClick={() => void rewriteDraft()}
+            disabled={!body.trim() || rewriting}
+          >
+            {rewriting ? 'Rewriting…' : 'Rewrite'}
+          </button>
+        </div>
+        {suggestions.map((suggestion, index) => (
+          <button
+            key={`${index}-${suggestion}`}
+            type="button"
+            className="suggestion-chip"
+            onClick={() => {
+              setBody(suggestion)
+              composer.current?.focus()
+              onError('')
+            }}
+          >
+            {suggestion}
+          </button>
+        ))}
+      </div>
       <form
         className="message-composer"
         onSubmit={async (e) => {
@@ -229,6 +338,7 @@ export function ChatWindow({
             if (json.data)
               add({ ...json.data, createdAt: new Date(json.data.createdAt).toISOString() })
             setBody('')
+            setSuggestionState({ chatId: activeChatId ?? '', items: [] })
             onError('')
           } catch (cause) {
             if (!navigator.onLine || !socket.connected) {
@@ -244,6 +354,7 @@ export function ChatWindow({
         }}
       >
         <input
+          ref={composer}
           value={body}
           maxLength={1000}
           onChange={(e) => {
