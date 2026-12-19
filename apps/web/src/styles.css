@@ -810,6 +810,27 @@ button {
   line-height: 1.5;
   white-space: pre-wrap;
 }
+.chat-action-items {
+  max-height: 220px;
+}
+.action-item-list {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.action-item-list li {
+  margin: 4px 0;
+}
+.action-item-list li span {
+  display: block;
+  color: var(--text);
+}
+.action-item-list li small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 11px;
+}
 .ai-toolbar {
   display: flex;
   flex-wrap: wrap;

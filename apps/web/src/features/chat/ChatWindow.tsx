@@ -7,7 +7,7 @@ import { fetchWithRetry } from '../../lib/fetchWithRetry'
 import { enqueueMessage } from '../../lib/messageQueue'
 import { postAi } from '../../lib/aiClient'
 import { useVideoCall } from './useVideoCall'
-import type { RewriteTone } from '@xolo/protocol'
+import type { ActionItem, RewriteTone } from '@xolo/protocol'
 const api = import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
 
 const LANGUAGES = [
@@ -75,6 +75,13 @@ export function ChatWindow({
   const [summaryState, setSummaryState] = useState<{ chatId: string; text: string } | null>(null)
   const [summarizing, setSummarizing] = useState(false)
   const summary = activeChatId && summaryState?.chatId === activeChatId ? summaryState.text : null
+  const [actionItemsState, setActionItemsState] = useState<{
+    chatId: string
+    items: ActionItem[]
+  } | null>(null)
+  const [extractingActionItems, setExtractingActionItems] = useState(false)
+  const actionItems =
+    activeChatId && actionItemsState?.chatId === activeChatId ? actionItemsState.items : null
   const bottom = useRef<HTMLDivElement>(null)
   const composer = useRef<HTMLInputElement>(null)
   const typingActive = useRef(false)
@@ -201,6 +208,24 @@ export function ChatWindow({
     }
   }, [activeChatId, onError, summarizing, token])
 
+  const loadActionItems = useCallback(async () => {
+    if (!activeChatId || extractingActionItems) return
+    const chatId = activeChatId
+    setExtractingActionItems(true)
+    try {
+      const data = await postAi<{ items: ActionItem[] }>(
+        `/api/chats/${chatId}/ai/action-items`,
+        token,
+      )
+      setActionItemsState({ chatId, items: Array.isArray(data.items) ? data.items : [] })
+      onError('')
+    } catch (cause) {
+      onError(cause instanceof Error ? cause.message : 'Could not extract action items')
+    } finally {
+      setExtractingActionItems(false)
+    }
+  }, [activeChatId, extractingActionItems, onError, token])
+
   const toggleTranslation = useCallback(
     async (messageId: string, text: string) => {
       const key = `${messageId}:${targetLanguage}`
@@ -291,6 +316,36 @@ export function ChatWindow({
             </button>
           </div>
           <p>{summary}</p>
+        </aside>
+      )}
+      {actionItems && (
+        <aside className="chat-summary chat-action-items" role="status">
+          <div className="chat-summary-header">
+            <strong>Action items</strong>
+            <button
+              type="button"
+              className="chat-summary-close"
+              onClick={() => setActionItemsState(null)}
+              aria-label="Close action items"
+            >
+              ×
+            </button>
+          </div>
+          {actionItems.length === 0 ? (
+            <p>No action items found.</p>
+          ) : (
+            <ul className="action-item-list">
+              {actionItems.map((item, index) => {
+                const meta = [item.assignee, item.dueDate].filter(Boolean).join(' · ')
+                return (
+                  <li key={`${index}-${item.text}`}>
+                    <span>{item.text}</span>
+                    {meta && <small>{meta}</small>}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
         </aside>
       )}
       <div className="message-list">
@@ -436,6 +491,14 @@ export function ChatWindow({
         >
           {summarizing ? 'Summarizing…' : 'Summarize chat'}
         </button>
+        <button
+          type="button"
+          className="suggest-button"
+          onClick={() => void loadActionItems()}
+          disabled={extractingActionItems || messages.length === 0}
+        >
+          {extractingActionItems ? 'Extracting…' : 'Action items'}
+        </button>
         <div className="ai-controls">
           <select
             className="ai-select"
@@ -531,6 +594,7 @@ export function ChatWindow({
             setBody('')
             setSuggestionState({ chatId: activeChatId ?? '', items: [] })
             setSummaryState(null)
+            setActionItemsState(null)
             onError('')
           } catch (cause) {
             if (!navigator.onLine || !socket.connected) {

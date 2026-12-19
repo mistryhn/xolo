@@ -1,0 +1,15 @@
+meta {
+  name: AI Action Items
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/api/chats/{{chatId}}/ai/action-items
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}

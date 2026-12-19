@@ -10,7 +10,8 @@ import {
 import { users } from '../../db/schema/users.js'
 import { db } from '../../db/drizzle.js'
 import { addMessage, createChat, joinChat, participant, toggleReaction } from './service.js'
-import { generateReplySuggestions, moderateMessage, summarizeChat } from '../ai/service.js'
+import { queueModeration } from '../ai/moderation.js'
+import { extractActionItems, generateReplySuggestions, summarizeChat } from '../ai/service.js'
 import { getOnlineStates } from '../presence/service.js'
 
 export async function chatRoutes(app: FastifyInstance) {
@@ -142,17 +143,7 @@ export async function chatRoutes(app: FastifyInstance) {
       clientId: message.clientId,
     }
     app.io.to(`chat:${chatId}`).to(`user:${request.user.sub}`).emit('chat:message', data)
-    void moderateMessage(message.id, message.body)
-      .then((moderation) => {
-        app.io.to(`chat:${chatId}`).to(`user:${request.user.sub}`).emit('chat:moderation', {
-          messageId: message.id,
-          chatId,
-          moderation,
-        })
-      })
-      .catch((error) => {
-        app.log.error({ err: error, messageId: message.id }, 'Message moderation failed')
-      })
+    queueModeration(app.io, chatId, request.user.sub, message)
     return reply.status(201).send({ data })
   })
 
@@ -196,6 +187,11 @@ export async function chatRoutes(app: FastifyInstance) {
   app.post('/:chatId/ai/summary', { onRequest: [app.authenticate] }, async (request) => {
     const chatId = (request.params as { chatId: string }).chatId
     return { data: { summary: await summarizeChat(chatId, request.user.sub) } }
+  })
+
+  app.post('/:chatId/ai/action-items', { onRequest: [app.authenticate] }, async (request) => {
+    const chatId = (request.params as { chatId: string }).chatId
+    return { data: { items: await extractActionItems(chatId, request.user.sub) } }
   })
 
   app.get('/:chatId/messages', { onRequest: [app.authenticate] }, async (request, reply) => {

@@ -50,6 +50,14 @@ export const composeResultSchema = z.object({
 export const chatSummarySchema = z.object({
   summary: z.string().trim().min(1).max(4000),
 })
+export const actionItemSchema = z.object({
+  text: z.string().trim().min(1).max(300),
+  dueDate: z.string().trim().max(80).nullable().default(null),
+  assignee: z.string().trim().max(80).nullable().default(null),
+})
+export const actionItemsResultSchema = z.object({
+  items: z.array(actionItemSchema).max(10),
+})
 export const moderationResultSchema = z.object({
   spam: z.boolean(),
   scam: z.boolean(),
@@ -67,3 +75,4 @@ export type RewriteTone = (typeof rewriteTones)[number]
 export type TranslateInput = z.infer<typeof translateSchema>
 export type ComposeInput = z.infer<typeof composeSchema>
 export type ModerationResult = z.infer<typeof moderationResultSchema>
+export type ActionItem = z.infer<typeof actionItemSchema>
