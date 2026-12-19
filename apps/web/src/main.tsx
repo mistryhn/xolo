@@ -39,7 +39,13 @@ function App() {
   const [connectionState, setConnectionState] = useState<'online' | 'connecting' | 'offline'>(
     'connecting',
   )
-  const { activeChatId, setActive: setActiveChat, add, applyReaction } = useChatStore()
+  const {
+    activeChatId,
+    setActive: setActiveChat,
+    add,
+    applyReaction,
+    applyModeration,
+  } = useChatStore()
   const { setPresence, setTyping } = usePresenceStore()
   const flushingQueue = useRef(false)
 
@@ -129,6 +135,8 @@ function App() {
     const onChatAvailable = () => void refreshChats(session.token)
     const receiveReaction = (reaction: Parameters<typeof applyReaction>[0]) =>
       applyReaction(reaction, session.user.id)
+    const receiveModeration = (data: { messageId: string; moderation: Message['moderation'] }) =>
+      applyModeration(data.messageId, data.moderation ?? null)
     const receivePresence = (data: { userId: string } & PresenceState) =>
       setPresence(data.userId, { online: data.online, lastSeenAt: data.lastSeenAt })
     const receiveTyping = (data: { chatId: string; userId: string; typing: boolean }) =>
@@ -148,6 +156,7 @@ function App() {
     const updateNetwork = () => setConnectionState(navigator.onLine ? 'online' : 'offline')
     socket.on('chat:message', receiveMessage)
     socket.on('chat:reaction', receiveReaction)
+    socket.on('chat:moderation', receiveModeration)
     socket.on('chat:available', onChatAvailable)
     socket.on('presence:update', receivePresence)
     socket.on('typing:update', receiveTyping)
@@ -164,6 +173,7 @@ function App() {
       window.clearTimeout(initialRefresh)
       socket.off('chat:message', receiveMessage)
       socket.off('chat:reaction', receiveReaction)
+      socket.off('chat:moderation', receiveModeration)
       socket.off('chat:available', onChatAvailable)
       socket.off('presence:update', receivePresence)
       socket.off('typing:update', receiveTyping)
@@ -175,7 +185,16 @@ function App() {
       window.removeEventListener('offline', updateNetwork)
       socket.disconnect()
     }
-  }, [session, add, applyReaction, refreshChats, setPresence, setTyping, flushMessageQueue])
+  }, [
+    session,
+    add,
+    applyReaction,
+    applyModeration,
+    refreshChats,
+    setPresence,
+    setTyping,
+    flushMessageQueue,
+  ])
 
   useEffect(() => {
     const query = search.trim()

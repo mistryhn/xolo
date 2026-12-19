@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { ModerationResult } from '@xolo/protocol'
 export type Message = {
   id: string
   chatId: string
@@ -8,6 +9,7 @@ export type Message = {
   createdAt: string
   clientId: string
   reactions?: { emoji: string; count: number; reactedByMe: boolean }[]
+  moderation?: ModerationResult | null
 }
 export type ReactionUpdate = {
   messageId: string
@@ -22,6 +24,7 @@ export const useChatStore = create<{
   setActive: (id: string | null) => void
   add: (m: Message) => void
   applyReaction: (reaction: ReactionUpdate, currentUserId: string) => void
+  applyModeration: (messageId: string, moderation: ModerationResult | null) => void
 }>((set) => ({
   activeChatId: null,
   messages: [],
@@ -49,5 +52,11 @@ export const useChatStore = create<{
           })
         return { ...message, reactions: next }
       }),
+    })),
+  applyModeration: (messageId, moderation) =>
+    set((s) => ({
+      messages: s.messages.map((message) =>
+        message.id === messageId ? { ...message, moderation } : message,
+      ),
     })),
 }))

@@ -1,3 +1,5 @@
+import type { ModerationResult } from './schemas.js'
+
 export type PresenceState = { online: boolean; lastSeenAt: string | null }
 
 export type ServerToClientEvents = {
@@ -41,6 +43,11 @@ export type ServerToClientEvents = {
     userId: string
     active: boolean
     count: number
+  }) => void
+  'chat:moderation': (data: {
+    messageId: string
+    chatId: string
+    moderation: ModerationResult | null
   }) => void
   'chat:participant': (data: { chatId: string; alias: string; action: 'joined' | 'left' }) => void
   'chat:available': () => void

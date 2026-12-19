@@ -9,6 +9,7 @@ import {
 } from '@xolo/protocol'
 import { addMessage, chatRecipients, joinChat, participant, toggleReaction } from './service.js'
 import { getOnlineStates, startTyping, stopTyping } from '../presence/service.js'
+import { moderateMessage } from '../ai/service.js'
 import { db } from '../../db/drizzle.js'
 import { messages, reactions } from '../../db/schema/chats.js'
 import { chats } from '../../db/schema/chats.js'
@@ -260,6 +261,15 @@ export function registerChatSocket(
         createdAt: message.createdAt.toISOString(),
         clientId: message.clientId,
       })
+      void moderateMessage(message.id, message.body)
+        .then((moderation) => {
+          io.to(`chat:${input.chatId}`).to(`user:${socket.data.userId}`).emit('chat:moderation', {
+            messageId: message.id,
+            chatId: input.chatId,
+            moderation,
+          })
+        })
+        .catch((error) => console.error('[moderation] failed', error))
       await stopTyping(input.chatId, socket.data.userId)
       io.to(`chat:${input.chatId}`).emit('typing:update', {
         chatId: input.chatId,

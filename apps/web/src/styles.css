@@ -727,6 +727,38 @@ button {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+.message-bubble-flagged {
+  border-left-color: var(--text-danger);
+  background: var(--surface-danger);
+  color: var(--text-danger);
+  font-style: italic;
+}
+.moderation-warning {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-reaction-hover);
+  border-radius: 3px;
+  background: var(--surface-danger);
+  color: var(--text-danger);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.moderation-warning span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.moderation-warning button {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border: 1px solid var(--border-reaction-hover);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--text-danger);
+  font-size: 11px;
+}
 .translate-button {
   height: 22px;
   padding: 0 6px;

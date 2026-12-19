@@ -71,6 +71,7 @@ export function ChatWindow({
   const [translatingDraft, setTranslatingDraft] = useState(false)
   const [translations, setTranslations] = useState<Record<string, string>>({})
   const [translatingKey, setTranslatingKey] = useState<string | null>(null)
+  const [revealed, setRevealed] = useState<Record<string, boolean>>({})
   const [summaryState, setSummaryState] = useState<{ chatId: string; text: string } | null>(null)
   const [summarizing, setSummarizing] = useState(false)
   const summary = activeChatId && summaryState?.chatId === activeChatId ? summaryState.text : null
@@ -303,6 +304,12 @@ export function ChatWindow({
           const translationKey = `${m.id}:${targetLanguage}`
           const translated = translations[translationKey]
           const translatingMessage = translatingKey === translationKey
+          const moderation = m.moderation
+          const flagged = Boolean(
+            moderation &&
+            (moderation.spam || moderation.scam || moderation.toxicity || moderation.harassment),
+          )
+          const hidden = flagged && !revealed[m.id]
           const previous = messages[index - 1]
           const showDay =
             !previous || !isSameDay(new Date(previous.createdAt), new Date(m.createdAt))
@@ -325,8 +332,10 @@ export function ChatWindow({
                     marginRight: own ? 0 : 'auto',
                   }}
                 >
-                  <div className="message-bubble">
-                    <span>{m.body}</span>
+                  <div className={`message-bubble ${hidden ? 'message-bubble-flagged' : ''}`}>
+                    <span>
+                      {hidden ? 'Message hidden — possible spam or harmful content' : m.body}
+                    </span>
                     <time>
                       {new Date(m.createdAt).toLocaleTimeString([], {
                         hour: '2-digit',
@@ -334,7 +343,20 @@ export function ChatWindow({
                       })}
                     </time>
                   </div>
-                  {translated && (
+                  {hidden && (
+                    <div className="moderation-warning">
+                      <span>
+                        {moderation?.reason || 'This message was flagged by AI moderation.'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setRevealed((current) => ({ ...current, [m.id]: true }))}
+                      >
+                        Show anyway
+                      </button>
+                    </div>
+                  )}
+                  {translated && !hidden && (
                     <div className="message-translation">
                       <span>{translated}</span>
                     </div>
@@ -380,7 +402,7 @@ export function ChatWindow({
                       type="button"
                       className="translate-button"
                       onClick={() => void toggleTranslation(m.id, m.body)}
-                      disabled={translatingMessage}
+                      disabled={translatingMessage || hidden}
                       title={`Translate to ${targetLanguage}`}
                     >
                       {translated

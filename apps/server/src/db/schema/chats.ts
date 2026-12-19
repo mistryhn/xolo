@@ -1,4 +1,14 @@
-import { pgTable, timestamp, uuid, varchar, integer, text, uniqueIndex } from 'drizzle-orm/pg-core'
+import {
+  pgTable,
+  timestamp,
+  uuid,
+  varchar,
+  integer,
+  text,
+  jsonb,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core'
+import type { ModerationResult } from '@xolo/protocol'
 import { users } from './users.js'
 
 export const chats = pgTable('chats', {
@@ -44,6 +54,7 @@ export const messages = pgTable(
       .references(() => users.id),
     clientId: uuid('client_id').notNull(),
     body: text('body').notNull(),
+    moderation: jsonb('moderation').$type<ModerationResult | null>(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [uniqueIndex('message_client_id').on(t.senderId, t.clientId)],
