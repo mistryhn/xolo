@@ -10,7 +10,7 @@ import {
 import { users } from '../../db/schema/users.js'
 import { db } from '../../db/drizzle.js'
 import { addMessage, createChat, joinChat, participant, toggleReaction } from './service.js'
-import { generateReplySuggestions } from '../ai/service.js'
+import { generateReplySuggestions, summarizeChat } from '../ai/service.js'
 import { getOnlineStates } from '../presence/service.js'
 
 export async function chatRoutes(app: FastifyInstance) {
@@ -180,6 +180,11 @@ export async function chatRoutes(app: FastifyInstance) {
   app.post('/:chatId/ai/suggestions', { onRequest: [app.authenticate] }, async (request) => {
     const chatId = (request.params as { chatId: string }).chatId
     return { data: { suggestions: await generateReplySuggestions(chatId, request.user.sub) } }
+  })
+
+  app.post('/:chatId/ai/summary', { onRequest: [app.authenticate] }, async (request) => {
+    const chatId = (request.params as { chatId: string }).chatId
+    return { data: { summary: await summarizeChat(chatId, request.user.sub) } }
   })
 
   app.get('/:chatId/messages', { onRequest: [app.authenticate] }, async (request, reply) => {

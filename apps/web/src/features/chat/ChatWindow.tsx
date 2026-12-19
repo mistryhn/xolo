@@ -5,9 +5,25 @@ import { formatLastSeen, formatMessageDay, isSameDay } from '../../lib/dates'
 import { socket } from '../../lib/socket'
 import { fetchWithRetry } from '../../lib/fetchWithRetry'
 import { enqueueMessage } from '../../lib/messageQueue'
+import { postAi } from '../../lib/aiClient'
 import { useVideoCall } from './useVideoCall'
 import type { RewriteTone } from '@xolo/protocol'
 const api = import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
+
+const LANGUAGES = [
+  'English',
+  'Spanish',
+  'French',
+  'German',
+  'Portuguese',
+  'Hindi',
+  'Bengali',
+  'Arabic',
+  'Chinese',
+  'Japanese',
+  'Russian',
+  'Urdu',
+]
 
 export function ChatWindow({
   title,
@@ -50,6 +66,14 @@ export function ChatWindow({
   const [suggesting, setSuggesting] = useState(false)
   const [rewriting, setRewriting] = useState(false)
   const [rewriteTone, setRewriteTone] = useState<RewriteTone>('casual')
+  const [composing, setComposing] = useState(false)
+  const [targetLanguage, setTargetLanguage] = useState('English')
+  const [translatingDraft, setTranslatingDraft] = useState(false)
+  const [translations, setTranslations] = useState<Record<string, string>>({})
+  const [translatingKey, setTranslatingKey] = useState<string | null>(null)
+  const [summaryState, setSummaryState] = useState<{ chatId: string; text: string } | null>(null)
+  const [summarizing, setSummarizing] = useState(false)
+  const summary = activeChatId && summaryState?.chatId === activeChatId ? summaryState.text : null
   const bottom = useRef<HTMLDivElement>(null)
   const composer = useRef<HTMLInputElement>(null)
   const typingActive = useRef(false)
@@ -88,16 +112,14 @@ export function ChatWindow({
     const chatId = activeChatId
     setSuggesting(true)
     try {
-      const response = await fetchWithRetry(`${api}/api/chats/${chatId}/ai/suggestions`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${token}` },
-        timeout: 30000,
-        retries: 1,
+      const data = await postAi<{ suggestions: string[] }>(
+        `/api/chats/${chatId}/ai/suggestions`,
+        token,
+      )
+      setSuggestionState({
+        chatId,
+        items: Array.isArray(data.suggestions) ? data.suggestions : [],
       })
-      const json = await response.json()
-      if (!response.ok) throw new Error(json.error?.message ?? 'Could not suggest replies')
-      const next = Array.isArray(json.data?.suggestions) ? json.data.suggestions : []
-      setSuggestionState({ chatId, items: next })
       onError('')
     } catch (cause) {
       onError(cause instanceof Error ? cause.message : 'Could not suggest replies')
@@ -111,22 +133,12 @@ export function ChatWindow({
     if (!text || rewriting) return
     setRewriting(true)
     try {
-      const response = await fetchWithRetry(`${api}/api/ai/rewrite`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ text, tone: rewriteTone }),
-        timeout: 30000,
-        retries: 1,
+      const data = await postAi<{ text: string }>('/api/ai/rewrite', token, {
+        text,
+        tone: rewriteTone,
       })
-      const json = await response.json()
-      if (!response.ok) throw new Error(json.error?.message ?? 'Could not rewrite message')
-      if (typeof json.data?.text === 'string') {
-        setBody(json.data.text)
-        composer.current?.focus()
-      }
+      setBody(data.text)
+      composer.current?.focus()
       onError('')
     } catch (cause) {
       onError(cause instanceof Error ? cause.message : 'Could not rewrite message')
@@ -134,6 +146,87 @@ export function ChatWindow({
       setRewriting(false)
     }
   }, [body, onError, rewriteTone, rewriting, token])
+
+  const composeDraft = useCallback(async () => {
+    const notes = body.trim()
+    if (!notes || composing) return
+    setComposing(true)
+    try {
+      const data = await postAi<{ text: string }>('/api/ai/compose', token, {
+        notes,
+        tone: rewriteTone,
+      })
+      setBody(data.text)
+      composer.current?.focus()
+      onError('')
+    } catch (cause) {
+      onError(cause instanceof Error ? cause.message : 'Could not compose message')
+    } finally {
+      setComposing(false)
+    }
+  }, [body, composing, onError, rewriteTone, token])
+
+  const translateDraft = useCallback(async () => {
+    const text = body.trim()
+    if (!text || translatingDraft) return
+    setTranslatingDraft(true)
+    try {
+      const data = await postAi<{ text: string }>('/api/ai/translate', token, {
+        text,
+        targetLanguage,
+      })
+      setBody(data.text)
+      composer.current?.focus()
+      onError('')
+    } catch (cause) {
+      onError(cause instanceof Error ? cause.message : 'Could not translate message')
+    } finally {
+      setTranslatingDraft(false)
+    }
+  }, [body, onError, targetLanguage, token, translatingDraft])
+
+  const summarize = useCallback(async () => {
+    if (!activeChatId || summarizing) return
+    const chatId = activeChatId
+    setSummarizing(true)
+    try {
+      const data = await postAi<{ summary: string }>(`/api/chats/${chatId}/ai/summary`, token)
+      setSummaryState({ chatId, text: data.summary })
+      onError('')
+    } catch (cause) {
+      onError(cause instanceof Error ? cause.message : 'Could not summarize chat')
+    } finally {
+      setSummarizing(false)
+    }
+  }, [activeChatId, onError, summarizing, token])
+
+  const toggleTranslation = useCallback(
+    async (messageId: string, text: string) => {
+      const key = `${messageId}:${targetLanguage}`
+      if (translations[key]) {
+        setTranslations((current) => {
+          const next = { ...current }
+          delete next[key]
+          return next
+        })
+        return
+      }
+      setTranslatingKey(key)
+      try {
+        const data = await postAi<{ text: string }>('/api/ai/translate', token, {
+          text,
+          targetLanguage,
+        })
+        setTranslations((current) => ({ ...current, [key]: data.text }))
+        onError('')
+      } catch (cause) {
+        onError(cause instanceof Error ? cause.message : 'Could not translate message')
+      } finally {
+        setTranslatingKey((current) => (current === key ? null : current))
+      }
+    },
+    [onError, targetLanguage, token, translations],
+  )
 
   if (!activeChatId)
     return (
@@ -183,6 +276,22 @@ export function ChatWindow({
           {busyMessage}
         </p>
       )}
+      {summary && (
+        <aside className="chat-summary" role="status">
+          <div className="chat-summary-header">
+            <strong>Chat summary</strong>
+            <button
+              type="button"
+              className="chat-summary-close"
+              onClick={() => setSummaryState(null)}
+              aria-label="Close summary"
+            >
+              ×
+            </button>
+          </div>
+          <p>{summary}</p>
+        </aside>
+      )}
       <div className="message-list">
         {loading && messages.length === 0 && <p className="thread-note">Loading messages...</p>}
         {!loading && messages.length === 0 && (
@@ -191,6 +300,9 @@ export function ChatWindow({
         {messages.map((m, index) => {
           const own = String(m.senderId).toLowerCase() === String(currentUserId).toLowerCase()
           const heart = m.reactions?.find((reaction) => reaction.emoji === '❤️')
+          const translationKey = `${m.id}:${targetLanguage}`
+          const translated = translations[translationKey]
+          const translatingMessage = translatingKey === translationKey
           const previous = messages[index - 1]
           const showDay =
             !previous || !isSameDay(new Date(previous.createdAt), new Date(m.createdAt))
@@ -222,6 +334,11 @@ export function ChatWindow({
                       })}
                     </time>
                   </div>
+                  {translated && (
+                    <div className="message-translation">
+                      <span>{translated}</span>
+                    </div>
+                  )}
                   <div className="message-reactions">
                     {heart && <span className="reaction-count">❤️ {heart.count}</span>}
                     <button
@@ -259,6 +376,19 @@ export function ChatWindow({
                     >
                       {heart?.reactedByMe ? '♥' : '♡'}
                     </button>
+                    <button
+                      type="button"
+                      className="translate-button"
+                      onClick={() => void toggleTranslation(m.id, m.body)}
+                      disabled={translatingMessage}
+                      title={`Translate to ${targetLanguage}`}
+                    >
+                      {translated
+                        ? 'Hide translation'
+                        : translatingMessage
+                          ? 'Translating…'
+                          : 'Translate'}
+                    </button>
                   </div>
                 </div>
               </article>
@@ -267,7 +397,7 @@ export function ChatWindow({
         })}
         <div ref={bottom} />
       </div>
-      <div className="suggestion-bar" aria-live="polite">
+      <div className="ai-toolbar" aria-live="polite">
         <button
           type="button"
           className="suggest-button"
@@ -276,13 +406,21 @@ export function ChatWindow({
         >
           {suggesting ? 'Thinking…' : 'Suggest replies'}
         </button>
-        <div className="rewrite-controls">
+        <button
+          type="button"
+          className="suggest-button"
+          onClick={() => void summarize()}
+          disabled={summarizing || messages.length === 0}
+        >
+          {summarizing ? 'Summarizing…' : 'Summarize chat'}
+        </button>
+        <div className="ai-controls">
           <select
-            className="rewrite-tone"
+            className="ai-select"
             value={rewriteTone}
             onChange={(e) => setRewriteTone(e.target.value as RewriteTone)}
-            aria-label="Rewrite tone"
-            disabled={rewriting}
+            aria-label="Tone"
+            disabled={rewriting || composing}
           >
             <option value="shorter">Shorter</option>
             <option value="friendlier">Friendlier</option>
@@ -296,6 +434,37 @@ export function ChatWindow({
             disabled={!body.trim() || rewriting}
           >
             {rewriting ? 'Rewriting…' : 'Rewrite'}
+          </button>
+          <button
+            type="button"
+            className="suggest-button"
+            onClick={() => void composeDraft()}
+            disabled={!body.trim() || composing}
+            title="Turn draft notes into a complete message"
+          >
+            {composing ? 'Composing…' : 'Compose'}
+          </button>
+        </div>
+        <div className="ai-controls">
+          <select
+            className="ai-select"
+            value={targetLanguage}
+            onChange={(e) => setTargetLanguage(e.target.value)}
+            aria-label="Target language"
+          >
+            {LANGUAGES.map((language) => (
+              <option key={language} value={language}>
+                {language}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="suggest-button"
+            onClick={() => void translateDraft()}
+            disabled={!body.trim() || translatingDraft}
+          >
+            {translatingDraft ? 'Translating…' : 'Translate draft'}
           </button>
         </div>
         {suggestions.map((suggestion, index) => (
@@ -339,6 +508,7 @@ export function ChatWindow({
               add({ ...json.data, createdAt: new Date(json.data.createdAt).toISOString() })
             setBody('')
             setSuggestionState({ chatId: activeChatId ?? '', items: [] })
+            setSummaryState(null)
             onError('')
           } catch (cause) {
             if (!navigator.onLine || !socket.connected) {

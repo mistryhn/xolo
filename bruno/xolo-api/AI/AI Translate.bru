@@ -1,0 +1,23 @@
+meta {
+  name: AI Translate
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/api/ai/translate
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "text": "Hey, can we meet tomorrow to discuss the project?",
+    "targetLanguage": "Spanish"
+  }
+}

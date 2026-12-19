@@ -1,0 +1,23 @@
+meta {
+  name: AI Compose
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/api/ai/compose
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "notes": "- meeting tomorrow\n- discuss project timeline\n- ask about budget",
+    "tone": "formal"
+  }
+}

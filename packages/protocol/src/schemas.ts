@@ -33,9 +33,28 @@ export const rewriteSchema = z.object({
 export const rewriteResultSchema = z.object({
   text: z.string().trim().min(1).max(1000),
 })
+export const translateSchema = z.object({
+  text: z.string().trim().min(1).max(1000),
+  targetLanguage: z.string().trim().min(2).max(40),
+})
+export const translateResultSchema = z.object({
+  text: z.string().trim().min(1).max(2000),
+})
+export const composeSchema = z.object({
+  notes: z.string().trim().min(1).max(1000),
+  tone: z.enum(rewriteTones).default('casual'),
+})
+export const composeResultSchema = z.object({
+  text: z.string().trim().min(1).max(1000),
+})
+export const chatSummarySchema = z.object({
+  summary: z.string().trim().min(1).max(4000),
+})
 export type RegisterInput = z.infer<typeof registerSchema>
 export type LoginInput = z.infer<typeof loginSchema>
 export type CreateChatInput = z.infer<typeof createChatSchema>
 export type AiSuggestions = z.infer<typeof aiSuggestionsSchema>
 export type RewriteInput = z.infer<typeof rewriteSchema>
 export type RewriteTone = (typeof rewriteTones)[number]
+export type TranslateInput = z.infer<typeof translateSchema>
+export type ComposeInput = z.infer<typeof composeSchema>
