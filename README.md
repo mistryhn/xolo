@@ -13,6 +13,21 @@ Xolo is a full-stack realtime chat application with video calls, presence, typin
 - **Dark/Light Theme** - Toggle between themes
 - **Secure Auth** - JWT-based authentication with Argon2 password hashing
 
+## AI Features
+
+Xolo includes AI-powered chat assistance using Google Gemini:
+
+- **Smart Reply Suggestions** - Generate 2–3 context-aware replies for the latest message
+- **Message Rewriting** - Rewrite drafts as shorter, friendlier, formal, or casual
+- **AI Translation** - Translate messages and outgoing drafts into multiple languages
+- **Compose Assist** - Turn notes or bullet points into a complete message
+- **Chat Summarization** - Summarize long conversations for a quick catch-up
+- **Smart Action Items** - Extract tasks, due dates, and assignees from conversations
+- **Semantic Chat Search** - Search messages by meaning using Gemini embeddings, pgvector, and an HNSW index
+- **Safety Moderation** - Detect spam, scams, toxicity, and harassment in real time; flagged messages are hidden by default
+
+AI features require a Google Gemini API key. See [AI Configuration](#ai-configuration).
+
 ## Slow Network Resilience
 
 - **Socket Reconnection** - Auto-reconnect with exponential backoff (infinite attempts)
@@ -27,7 +42,9 @@ Xolo is a full-stack realtime chat application with video calls, presence, typin
 
 - **Frontend**: React 19, TypeScript, Vite, Zustand, Socket.IO Client
 - **Backend**: Fastify, TypeScript, Socket.IO, Drizzle ORM
-- **Database**: PostgreSQL
+- **Database**: PostgreSQL 16 with pgvector
+- **Vector Search**: Gemini embeddings with pgvector HNSW indexing
+- **AI**: Google Gemini (`generateContent` and `batchEmbedContents`)
 - **Cache/Realtime**: Redis (for presence, typing, Socket.IO adapter)
 - **Protocol**: Shared types/schemas in `@xolo/protocol`
 
@@ -35,7 +52,7 @@ Xolo is a full-stack realtime chat application with video calls, presence, typin
 
 - Node.js 18+
 - pnpm 9+
-- PostgreSQL
+- PostgreSQL 16 with pgvector (provided by Docker Compose)
 - Redis
 
 ## Getting Started
@@ -67,7 +84,13 @@ docker compose up -d
 pnpm db:migrate
 ```
 
-5. **Start development servers**
+5. **Backfill embeddings for existing messages (optional)**
+
+```bash
+pnpm --filter @xolo/server embeddings:backfill
+```
+
+6. **Start development servers**
 
 ```bash
 pnpm dev
@@ -84,6 +107,22 @@ See `.env.example` for all configuration options including:
 - JWT secret
 - Web origin
 - ICE servers for WebRTC (STUN/TURN)
+- Google Gemini API key, model, and embedding settings
+
+## AI Configuration
+
+AI features require a Google Gemini API key:
+
+```env
+AI_PROVIDER=gemini
+AI_API_KEY=your-api-key
+AI_MODEL=gemini-3.5-flash-lite
+AI_EMBEDDING_MODEL=gemini-embedding-001
+AI_EMBEDDING_DIMENSIONS=1536
+AI_TIMEOUT_MS=20000
+```
+
+Semantic search uses `pgvector` with 1536-dimensional embeddings and an HNSW index. New messages are embedded automatically; existing messages can be embedded with the backfill script.
 
 ## Testing on Slow Networks
 
@@ -101,6 +140,7 @@ Chrome DevTools → Network → Throttling to test:
 - `pnpm lint` - Lint with ESLint
 - `pnpm db:generate` - Generate migrations
 - `pnpm db:migrate` - Run migrations
+- `pnpm --filter @xolo/server embeddings:backfill` - Generate embeddings for existing messages
 
 ## License
 
