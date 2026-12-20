@@ -16,6 +16,7 @@ const envSchema = z.object({
   AI_API_KEY: z.string().min(1),
   AI_MODEL: z.string().default('gemini-3.5-flash-lite'),
   AI_EMBEDDING_MODEL: z.string().default('gemini-embedding-001'),
+  AI_EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1536),
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
 })
 

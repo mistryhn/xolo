@@ -6,6 +6,8 @@ import {
   integer,
   text,
   jsonb,
+  vector,
+  index,
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
 import type { ModerationResult } from '@xolo/protocol'
@@ -55,9 +57,17 @@ export const messages = pgTable(
     clientId: uuid('client_id').notNull(),
     body: text('body').notNull(),
     moderation: jsonb('moderation').$type<ModerationResult | null>(),
+    embedding: vector('embedding', { dimensions: 1536 }),
+    embeddingModel: varchar('embedding_model', { length: 80 }),
+    embeddedAt: timestamp('embedded_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [uniqueIndex('message_client_id').on(t.senderId, t.clientId)],
+  (t) => [
+    uniqueIndex('message_client_id').on(t.senderId, t.clientId),
+    index('messages_embedding_hnsw_idx') //Hierarchical Navigable Small World.
+      .using('hnsw', t.embedding.op('vector_cosine_ops'))
+      .with({ m: 16, ef_construction: 64 }),
+  ],
 )
 
 export const reactions = pgTable(

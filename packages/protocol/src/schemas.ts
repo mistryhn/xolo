@@ -66,6 +66,19 @@ export const moderationResultSchema = z.object({
   severity: z.enum(['none', 'low', 'medium', 'high']),
   reason: z.string().trim().max(300).default(''),
 })
+export const searchSchema = z.object({
+  query: z.string().trim().min(2).max(200),
+  limit: z.number().int().min(1).max(30).default(10),
+})
+export const searchResultSchema = z.object({
+  id: z.string().uuid(),
+  body: z.string(),
+  alias: z.string(),
+  senderId: z.string().uuid(),
+  createdAt: z.string(),
+  similarity: z.number().min(0).max(1),
+  moderation: moderationResultSchema.nullable(),
+})
 export type RegisterInput = z.infer<typeof registerSchema>
 export type LoginInput = z.infer<typeof loginSchema>
 export type CreateChatInput = z.infer<typeof createChatSchema>
@@ -76,3 +89,5 @@ export type TranslateInput = z.infer<typeof translateSchema>
 export type ComposeInput = z.infer<typeof composeSchema>
 export type ModerationResult = z.infer<typeof moderationResultSchema>
 export type ActionItem = z.infer<typeof actionItemSchema>
+export type SearchInput = z.infer<typeof searchSchema>
+export type SearchResult = z.infer<typeof searchResultSchema>

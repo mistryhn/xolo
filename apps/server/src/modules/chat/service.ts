@@ -129,7 +129,11 @@ export async function addMessage(chatId: string, userId: string, body: string, c
 }
 
 export async function toggleReaction(messageId: string, userId: string, emoji: string) {
-  const [message] = await db.select().from(messages).where(eq(messages.id, messageId)).limit(1)
+  const [message] = await db
+    .select({ chatId: messages.chatId })
+    .from(messages)
+    .where(eq(messages.id, messageId))
+    .limit(1)
   if (!message || !(await participant(message.chatId, userId)))
     throw new Error('You cannot react to this message')
   const [found] = await db

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import { and, desc, eq, ilike, inArray, isNull, or, ne } from 'drizzle-orm'
-import { createChatSchema, reactionSchema, sendMessageSchema } from '@xolo/protocol'
+import { createChatSchema, reactionSchema, searchSchema, sendMessageSchema } from '@xolo/protocol'
 import {
   chats,
   chatParticipants,
@@ -12,6 +12,8 @@ import { db } from '../../db/drizzle.js'
 import { addMessage, createChat, joinChat, participant, toggleReaction } from './service.js'
 import { queueModeration } from '../ai/moderation.js'
 import { extractActionItems, generateReplySuggestions, summarizeChat } from '../ai/service.js'
+import { queueMessageEmbedding } from '../search/embedding.js'
+import { searchChat } from '../search/service.js'
 import { getOnlineStates } from '../presence/service.js'
 
 export async function chatRoutes(app: FastifyInstance) {
@@ -69,7 +71,7 @@ export async function chatRoutes(app: FastifyInstance) {
       .where(and(inArray(chatParticipants.chatId, chatIds), isNull(chatParticipants.leftAt)))
     const onlineStates = await getOnlineStates([...new Set(members.map((member) => member.userId))])
     const latestMessages = await db
-      .select()
+      .select({ chatId: messages.chatId, body: messages.body, createdAt: messages.createdAt })
       .from(messages)
       .where(inArray(messages.chatId, chatIds))
       .orderBy(desc(messages.createdAt))
@@ -144,6 +146,7 @@ export async function chatRoutes(app: FastifyInstance) {
     }
     app.io.to(`chat:${chatId}`).to(`user:${request.user.sub}`).emit('chat:message', data)
     queueModeration(app.io, chatId, request.user.sub, message)
+    queueMessageEmbedding(message.id, message.body)
     return reply.status(201).send({ data })
   })
 
@@ -194,6 +197,12 @@ export async function chatRoutes(app: FastifyInstance) {
     return { data: { items: await extractActionItems(chatId, request.user.sub) } }
   })
 
+  app.post('/:chatId/search', { onRequest: [app.authenticate] }, async (request) => {
+    const chatId = (request.params as { chatId: string }).chatId
+    const input = searchSchema.parse(request.body)
+    return { data: { results: await searchChat(chatId, request.user.sub, input) } }
+  })
+
   app.get('/:chatId/messages', { onRequest: [app.authenticate] }, async (request, reply) => {
     const chatId = (request.params as { chatId: string }).chatId
     const members = await db
@@ -204,7 +213,15 @@ export async function chatRoutes(app: FastifyInstance) {
       return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'Not a participant' } })
     const aliases = new Map(members.map((member) => [member.userId, member.alias]))
     const history = await db
-      .select()
+      .select({
+        id: messages.id,
+        chatId: messages.chatId,
+        senderId: messages.senderId,
+        clientId: messages.clientId,
+        body: messages.body,
+        moderation: messages.moderation,
+        createdAt: messages.createdAt,
+      })
       .from(messages)
       .where(eq(messages.chatId, chatId))
       .orderBy(messages.createdAt)

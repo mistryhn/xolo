@@ -1,0 +1,23 @@
+meta {
+  name: AI Semantic Search
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{baseUrl}}/api/chats/{{chatId}}/search
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+}
+
+body:json {
+  {
+    "query": "payment problem",
+    "limit": 10
+  }
+}

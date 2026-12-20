@@ -61,15 +61,18 @@ export const geminiProvider: AiProvider = {
 
   async embed(texts: string[]) {
     if (!texts.length) return []
+    // console.log('texts', texts)
     const results: number[][] = []
     for (let start = 0; start < texts.length; start += 100) {
       const batch = texts.slice(start, start + 100)
+
       const payload = await geminiFetch<GeminiEmbedResponse>(
         `models/${encodeURIComponent(env.AI_EMBEDDING_MODEL)}:batchEmbedContents`,
         {
           requests: batch.map((text) => ({
             model: `models/${env.AI_EMBEDDING_MODEL}`,
             content: { parts: [{ text }] },
+            outputDimensionality: env.AI_EMBEDDING_DIMENSIONS,
           })),
         },
       )

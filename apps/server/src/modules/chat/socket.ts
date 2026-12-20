@@ -10,6 +10,7 @@ import {
 import { addMessage, chatRecipients, joinChat, participant, toggleReaction } from './service.js'
 import { getOnlineStates, startTyping, stopTyping } from '../presence/service.js'
 import { queueModeration } from '../ai/moderation.js'
+import { queueMessageEmbedding } from '../search/embedding.js'
 import { db } from '../../db/drizzle.js'
 import { messages, reactions } from '../../db/schema/chats.js'
 import { chats } from '../../db/schema/chats.js'
@@ -262,6 +263,7 @@ export function registerChatSocket(
         clientId: message.clientId,
       })
       queueModeration(io, input.chatId, socket.data.userId, message)
+      queueMessageEmbedding(message.id, message.body)
       await stopTyping(input.chatId, socket.data.userId)
       io.to(`chat:${input.chatId}`).emit('typing:update', {
         chatId: input.chatId,

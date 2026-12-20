@@ -7,7 +7,7 @@ import { fetchWithRetry } from '../../lib/fetchWithRetry'
 import { enqueueMessage } from '../../lib/messageQueue'
 import { postAi } from '../../lib/aiClient'
 import { useVideoCall } from './useVideoCall'
-import type { ActionItem, RewriteTone } from '@xolo/protocol'
+import type { ActionItem, RewriteTone, SearchResult } from '@xolo/protocol'
 const api = import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
 
 const LANGUAGES = [
@@ -82,6 +82,18 @@ export function ChatWindow({
   const [extractingActionItems, setExtractingActionItems] = useState(false)
   const actionItems =
     activeChatId && actionItemsState?.chatId === activeChatId ? actionItemsState.items : null
+  const [chatSearchState, setChatSearchState] = useState<{
+    chatId: string
+    query: string
+    results: SearchResult[] | null
+  } | null>(null)
+  const chatSearchOpen = Boolean(activeChatId && chatSearchState?.chatId === activeChatId)
+  const chatSearchQuery =
+    activeChatId && chatSearchState?.chatId === activeChatId ? chatSearchState.query : ''
+  const chatSearchResults =
+    activeChatId && chatSearchState?.chatId === activeChatId ? chatSearchState.results : null
+  const [chatSearching, setChatSearching] = useState(false)
+  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
   const composer = useRef<HTMLInputElement>(null)
   const typingActive = useRef(false)
@@ -226,6 +238,40 @@ export function ChatWindow({
     }
   }, [activeChatId, extractingActionItems, onError, token])
 
+  const searchChatMessages = useCallback(async () => {
+    const query = chatSearchQuery.trim()
+    if (!activeChatId || query.length < 2 || chatSearching) return
+    const chatId = activeChatId
+    setChatSearching(true)
+    try {
+      const data = await postAi<{ results: SearchResult[] }>(`/api/chats/${chatId}/search`, token, {
+        query,
+        limit: 10,
+      })
+      setChatSearchState({
+        chatId,
+        query: chatSearchQuery,
+        results: Array.isArray(data.results) ? data.results : [],
+      })
+      onError('')
+    } catch (cause) {
+      onError(cause instanceof Error ? cause.message : 'Could not search chat')
+    } finally {
+      setChatSearching(false)
+    }
+  }, [activeChatId, chatSearchQuery, chatSearching, onError, token])
+
+  const jumpToMessage = useCallback((messageId: string) => {
+    setHighlightedMessageId(messageId)
+    document
+      .getElementById(`message-${messageId}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    window.setTimeout(
+      () => setHighlightedMessageId((current) => (current === messageId ? null : current)),
+      1800,
+    )
+  }, [])
+
   const toggleTranslation = useCallback(
     async (messageId: string, text: string) => {
       const key = `${messageId}:${targetLanguage}`
@@ -296,11 +342,124 @@ export function ChatWindow({
         >
           ◉ <span>Video call</span>
         </button>
+        <button
+          type="button"
+          className={`chat-search-toggle ${chatSearchOpen ? 'active' : ''}`}
+          onClick={() => {
+            if (chatSearchOpen) {
+              setChatSearchState(null)
+            } else if (activeChatId) {
+              setChatSearchState({ chatId: activeChatId, query: '', results: null })
+            }
+          }}
+          aria-label="Search this chat"
+          title="Search this chat"
+        >
+          <span>Search</span>
+        </button>
       </header>
       {busyMessage && (
         <p className="chat-error" role="alert">
           {busyMessage}
         </p>
+      )}
+      {chatSearchOpen && (
+        <section className="chat-search-panel" aria-label="Search this chat">
+          <form
+            className="chat-search-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void searchChatMessages()
+            }}
+          >
+            <input
+              value={chatSearchQuery}
+              onChange={(e) => {
+                const value = e.target.value
+                if (!activeChatId) return
+                setChatSearchState((current) =>
+                  current?.chatId === activeChatId
+                    ? { ...current, query: value }
+                    : { chatId: activeChatId, query: value, results: null },
+                )
+              }}
+              placeholder="Search this chat by meaning…"
+              maxLength={200}
+              autoFocus
+              aria-label="Search this chat"
+            />
+            <button
+              type="submit"
+              className="suggest-button"
+              disabled={chatSearching || chatSearchQuery.trim().length < 2}
+            >
+              {chatSearching ? 'Searching…' : 'Search'}
+            </button>
+            <button
+              type="button"
+              className="suggest-button"
+              onClick={() => setChatSearchState(null)}
+            >
+              Close
+            </button>
+          </form>
+          {chatSearchResults && (
+            <div className="chat-search-results">
+              {chatSearchResults.length === 0 ? (
+                <p>No matches found.</p>
+              ) : (
+                <ul>
+                  {chatSearchResults.map((result) => {
+                    const moderation = result.moderation
+                    const flagged = Boolean(
+                      moderation &&
+                      (moderation.spam ||
+                        moderation.scam ||
+                        moderation.toxicity ||
+                        moderation.harassment),
+                    )
+                    const hidden = flagged && !revealed[result.id]
+                    return (
+                      <li key={result.id}>
+                        {hidden ? (
+                          <div className="chat-search-result flagged">
+                            <div className="chat-search-result-meta">
+                              <strong>{result.alias}</strong>
+                              <span>Flagged message</span>
+                            </div>
+                            <p>This result was hidden by AI moderation.</p>
+                            <button
+                              type="button"
+                              className="suggest-button"
+                              onClick={() =>
+                                setRevealed((current) => ({ ...current, [result.id]: true }))
+                              }
+                            >
+                              Show anyway
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="chat-search-result"
+                            onClick={() => jumpToMessage(result.id)}
+                          >
+                            <div className="chat-search-result-meta">
+                              <strong>{result.alias}</strong>
+                              <span>{Math.round(result.similarity * 100)}% match</span>
+                            </div>
+                            <p>{result.body}</p>
+                            <small>{new Date(result.createdAt).toLocaleString()}</small>
+                          </button>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+        </section>
       )}
       {summary && (
         <aside className="chat-summary" role="status">
@@ -376,7 +535,10 @@ export function ChatWindow({
                 </div>
               )}
               <article
-                className={`message ${own ? 'sent' : 'received'}`}
+                id={`message-${m.id}`}
+                className={`message ${own ? 'sent' : 'received'} ${
+                  highlightedMessageId === m.id ? 'message-highlighted' : ''
+                }`}
                 style={{ justifyContent: own ? 'flex-end' : 'flex-start' }}
               >
                 <div
