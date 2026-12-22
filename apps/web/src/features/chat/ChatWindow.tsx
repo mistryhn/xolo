@@ -7,7 +7,7 @@ import { fetchWithRetry } from '../../lib/fetchWithRetry'
 import { enqueueMessage } from '../../lib/messageQueue'
 import { postAi } from '../../lib/aiClient'
 import { useVideoCall } from './useVideoCall'
-import type { ActionItem, RewriteTone, SearchResult } from '@xolo/protocol'
+import type { ActionItem, AssistantSource, RewriteTone, SearchResult } from '@xolo/protocol'
 const api = import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
 
 const LANGUAGES = [
@@ -24,6 +24,26 @@ const LANGUAGES = [
   'Russian',
   'Urdu',
 ]
+
+type AssistantState = {
+  chatId: string
+  question: string
+  answer: string
+  sources: AssistantSource[]
+  citedSourceNumbers: number[]
+  streaming: boolean
+  requestId: string | null
+  error: string | null
+}
+
+function getCitedSourceNumbers(answer: string, sourceCount: number) {
+  const numbers = new Set<number>()
+  for (const match of answer.matchAll(/\[(\d+)\]/g)) {
+    const number = Number(match[1])
+    if (number >= 1 && number <= sourceCount) numbers.add(number)
+  }
+  return [...numbers].sort((a, b) => a - b)
+}
 
 export function ChatWindow({
   title,
@@ -93,11 +113,15 @@ export function ChatWindow({
   const chatSearchResults =
     activeChatId && chatSearchState?.chatId === activeChatId ? chatSearchState.results : null
   const [chatSearching, setChatSearching] = useState(false)
+  const [assistantState, setAssistantState] = useState<AssistantState | null>(null)
+  const assistant = activeChatId && assistantState?.chatId === activeChatId ? assistantState : null
+  const assistantOpen = Boolean(assistant)
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
   const composer = useRef<HTMLInputElement>(null)
   const typingActive = useRef(false)
   const lastTypingSent = useRef(0)
+  const assistantRequestRef = useRef<string | null>(null)
   const partnerTyping = typingState?.typing ?? false
   const typingUpdatedAt = typingState?.updatedAt ?? 0
 
@@ -126,6 +150,73 @@ export function ChatWindow({
     },
     [activeChatId],
   )
+
+  useEffect(() => {
+    const onStart = (data: { requestId: string; chatId: string; sources: AssistantSource[] }) => {
+      if (assistantRequestRef.current !== data.requestId) return
+      setAssistantState((current) =>
+        current?.requestId === data.requestId
+          ? { ...current, sources: data.sources, citedSourceNumbers: [], streaming: true }
+          : current,
+      )
+    }
+    const onChunk = (data: { requestId: string; text: string }) => {
+      console.log('onChunk data==>', data)
+      if (assistantRequestRef.current !== data.requestId) return
+      setAssistantState((current) =>
+        current?.requestId === data.requestId
+          ? { ...current, answer: current.answer + data.text }
+          : current,
+      )
+    }
+    const onDone = (data: { requestId: string; answer: string; sources: AssistantSource[] }) => {
+      console.log('onDone data==>', data)
+      if (assistantRequestRef.current !== data.requestId) return
+      assistantRequestRef.current = null
+      setAssistantState((current) =>
+        current?.requestId === data.requestId
+          ? {
+              ...current,
+              answer: data.answer,
+              sources: data.sources,
+              citedSourceNumbers: getCitedSourceNumbers(data.answer, data.sources.length),
+              streaming: false,
+              requestId: null,
+            }
+          : current,
+      )
+    }
+    const onError = (data: { requestId: string; message: string }) => {
+      if (assistantRequestRef.current !== data.requestId) return
+      assistantRequestRef.current = null
+      setAssistantState((current) =>
+        current?.requestId === data.requestId
+          ? { ...current, streaming: false, requestId: null, error: data.message }
+          : current,
+      )
+    }
+    socket.on('ai:start', onStart)
+    socket.on('ai:chunk', onChunk)
+    socket.on('ai:done', onDone)
+    socket.on('ai:error', onError)
+    return () => {
+      socket.off('ai:start', onStart)
+      socket.off('ai:chunk', onChunk)
+      socket.off('ai:done', onDone)
+      socket.off('ai:error', onError)
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      const requestId = assistantRequestRef.current
+      if (requestId) {
+        socket.emit('ai:cancel', { requestId })
+        assistantRequestRef.current = null
+      }
+      setAssistantState(null)
+    }
+  }, [activeChatId])
 
   const suggestReplies = useCallback(async () => {
     if (!activeChatId || suggesting) return
@@ -261,6 +352,49 @@ export function ChatWindow({
     }
   }, [activeChatId, chatSearchQuery, chatSearching, onError, token])
 
+  const askAssistant = useCallback(() => {
+    const question = assistant?.question.trim() ?? ''
+    if (!activeChatId || question.length < 2 || assistant?.streaming) return
+    const chatId = activeChatId
+    const requestId = crypto.randomUUID()
+    assistantRequestRef.current = requestId
+    setAssistantState({
+      chatId,
+      question,
+      answer: '',
+      sources: [],
+      citedSourceNumbers: [],
+      streaming: true,
+      requestId,
+      error: null,
+    })
+    socket.emit('ai:ask', { chatId, requestId, question }, (result) => {
+      if (!('error' in result) || assistantRequestRef.current !== requestId) return
+      assistantRequestRef.current = null
+      setAssistantState((current) =>
+        current?.requestId === requestId
+          ? { ...current, streaming: false, requestId: null, error: result.error }
+          : current,
+      )
+    })
+  }, [activeChatId, assistant])
+
+  const stopAssistant = useCallback(() => {
+    const requestId = assistant?.requestId ?? assistantRequestRef.current
+    if (requestId) socket.emit('ai:cancel', { requestId })
+    if (assistantRequestRef.current === requestId) assistantRequestRef.current = null
+    setAssistantState((current) =>
+      current && current.streaming ? { ...current, streaming: false, requestId: null } : current,
+    )
+  }, [assistant])
+
+  const closeAssistant = useCallback(() => {
+    const requestId = assistant?.requestId ?? assistantRequestRef.current
+    if (requestId) socket.emit('ai:cancel', { requestId })
+    if (assistantRequestRef.current === requestId) assistantRequestRef.current = null
+    setAssistantState((current) => (current?.chatId === activeChatId ? null : current))
+  }, [activeChatId, assistant])
+
   const jumpToMessage = useCallback((messageId: string) => {
     setHighlightedMessageId(messageId)
     document
@@ -356,6 +490,30 @@ export function ChatWindow({
           title="Search this chat"
         >
           <span>Search</span>
+        </button>
+        <button
+          type="button"
+          className={`chat-search-toggle ${assistantOpen ? 'active' : ''}`}
+          onClick={() => {
+            if (assistantOpen) {
+              closeAssistant()
+            } else if (activeChatId) {
+              setAssistantState({
+                chatId: activeChatId,
+                question: '',
+                answer: '',
+                sources: [],
+                citedSourceNumbers: [],
+                streaming: false,
+                requestId: null,
+                error: null,
+              })
+            }
+          }}
+          aria-label="Ask AI about this chat"
+          title="Ask AI about this chat"
+        >
+          <span>Ask AI</span>
         </button>
       </header>
       {busyMessage && (
@@ -457,6 +615,88 @@ export function ChatWindow({
                   })}
                 </ul>
               )}
+            </div>
+          )}
+        </section>
+      )}
+      {assistant && (
+        <section className="ai-assistant-panel" aria-label="Ask AI about this chat">
+          <form
+            className="chat-search-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              askAssistant()
+            }}
+          >
+            <input
+              value={assistant.question}
+              onChange={(e) => {
+                const value = e.target.value
+                setAssistantState((current) =>
+                  current && current.chatId === activeChatId
+                    ? { ...current, question: value }
+                    : current,
+                )
+              }}
+              placeholder="Ask about this chat…"
+              maxLength={500}
+              autoFocus
+              disabled={assistant.streaming}
+              aria-label="Ask AI about this chat"
+            />
+            {assistant.streaming ? (
+              <button type="button" className="suggest-button" onClick={stopAssistant}>
+                Stop
+              </button>
+            ) : (
+              <button
+                type="submit"
+                className="suggest-button"
+                disabled={assistant.question.trim().length < 2}
+              >
+                Ask
+              </button>
+            )}
+            <button type="button" className="suggest-button" onClick={closeAssistant}>
+              Close
+            </button>
+          </form>
+          {assistant.error && (
+            <p className="chat-error" role="alert">
+              {assistant.error}
+            </p>
+          )}
+          {assistant.streaming && !assistant.answer && (
+            <p className="ai-assistant-note">Thinking…</p>
+          )}
+          {assistant.answer && (
+            <div className="ai-assistant-answer" aria-live="polite">
+              <p>{assistant.answer}</p>
+            </div>
+          )}
+          {!assistant.streaming && assistant.citedSourceNumbers.length > 0 && (
+            <div className="ai-assistant-sources">
+              <strong>Sources</strong>
+              <div className="ai-assistant-source-list">
+                {assistant.citedSourceNumbers.map((number) => {
+                  const source = assistant.sources[number - 1]
+                  if (!source) return null
+                  return (
+                    <button
+                      key={source.messageId}
+                      type="button"
+                      className="ai-assistant-source"
+                      onClick={() => jumpToMessage(source.messageId)}
+                      title={source.body}
+                    >
+                      <span>
+                        [{number}] {source.alias}
+                      </span>
+                      <small>{source.body}</small>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
           )}
         </section>

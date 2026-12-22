@@ -79,6 +79,18 @@ export const searchResultSchema = z.object({
   similarity: z.number().min(0).max(1),
   moderation: moderationResultSchema.nullable(),
 })
+export const assistantAskSchema = z.object({
+  chatId: z.string().uuid(),
+  requestId: z.string().uuid(),
+  question: z.string().trim().min(2).max(500),
+})
+export const assistantSourceSchema = z.object({
+  messageId: z.string().uuid(),
+  body: z.string(),
+  alias: z.string(),
+  createdAt: z.string(),
+  similarity: z.number().min(0).max(1).default(0),
+})
 export type RegisterInput = z.infer<typeof registerSchema>
 export type LoginInput = z.infer<typeof loginSchema>
 export type CreateChatInput = z.infer<typeof createChatSchema>
@@ -91,3 +103,5 @@ export type ModerationResult = z.infer<typeof moderationResultSchema>
 export type ActionItem = z.infer<typeof actionItemSchema>
 export type SearchInput = z.infer<typeof searchSchema>
 export type SearchResult = z.infer<typeof searchResultSchema>
+export type AssistantAskInput = z.infer<typeof assistantAskSchema>
+export type AssistantSource = z.infer<typeof assistantSourceSchema>

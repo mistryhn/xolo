@@ -24,6 +24,7 @@ Xolo includes AI-powered chat assistance using Google Gemini:
 - **Chat Summarization** - Summarize long conversations for a quick catch-up
 - **Smart Action Items** - Extract tasks, due dates, and assignees from conversations
 - **Semantic Chat Search** - Search messages by meaning using Gemini embeddings, pgvector, and an HNSW index
+- **In-chat AI Assistant** - Ask questions about the current conversation and receive streamed answers with source citations
 - **Safety Moderation** - Detect spam, scams, toxicity, and harassment in real time; flagged messages are hidden by default
 
 AI features require a Google Gemini API key. See [AI Configuration](#ai-configuration).
@@ -44,7 +45,8 @@ AI features require a Google Gemini API key. See [AI Configuration](#ai-configur
 - **Backend**: Fastify, TypeScript, Socket.IO, Drizzle ORM
 - **Database**: PostgreSQL 16 with pgvector
 - **Vector Search**: Gemini embeddings with pgvector HNSW indexing
-- **AI**: Google Gemini (`generateContent` and `batchEmbedContents`)
+- **AI**: Google Gemini (`generateContent`, `streamGenerateContent`, and `batchEmbedContents`)
+- **AI Assistant**: RAG retrieval with streamed responses and source citations
 - **Cache/Realtime**: Redis (for presence, typing, Socket.IO adapter)
 - **Protocol**: Shared types/schemas in `@xolo/protocol`
 
@@ -122,7 +124,7 @@ AI_EMBEDDING_DIMENSIONS=1536
 AI_TIMEOUT_MS=20000
 ```
 
-Semantic search uses `pgvector` with 1536-dimensional embeddings and an HNSW index. New messages are embedded automatically; existing messages can be embedded with the backfill script.
+Semantic search uses `pgvector` with 1536-dimensional embeddings and an HNSW index. New messages are embedded automatically; existing messages can be embedded with the backfill script. The in-chat AI assistant retrieves relevant and recent messages, streams Gemini responses over Socket.IO, and links answers back to source messages.
 
 ## Testing on Slow Networks
 

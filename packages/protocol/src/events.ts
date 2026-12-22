@@ -1,4 +1,4 @@
-import type { ModerationResult } from './schemas.js'
+import type { AssistantAskInput, AssistantSource, ModerationResult } from './schemas.js'
 
 export type PresenceState = { online: boolean; lastSeenAt: string | null }
 
@@ -51,6 +51,10 @@ export type ServerToClientEvents = {
   }) => void
   'chat:participant': (data: { chatId: string; alias: string; action: 'joined' | 'left' }) => void
   'chat:available': () => void
+  'ai:start': (data: { requestId: string; chatId: string; sources: AssistantSource[] }) => void
+  'ai:chunk': (data: { requestId: string; text: string }) => void
+  'ai:done': (data: { requestId: string; answer: string; sources: AssistantSource[] }) => void
+  'ai:error': (data: { requestId: string; message: string }) => void
   'presence:update': (data: { userId: string } & PresenceState) => void
   'typing:update': (data: { chatId: string; userId: string; typing: boolean }) => void
   'error:message': (data: { code: string; message: string }) => void
@@ -99,6 +103,11 @@ export type ClientToServerEvents = {
   ) => void
   'typing:start': (data: { chatId: string }) => void
   'typing:stop': (data: { chatId: string }) => void
+  'ai:ask': (
+    data: AssistantAskInput,
+    ack: (result: { ok: true } | { error: string }) => void,
+  ) => void
+  'ai:cancel': (data: { requestId: string }) => void
 }
 
 export type IceServer = { urls: string | string[]; username?: string; credential?: string }

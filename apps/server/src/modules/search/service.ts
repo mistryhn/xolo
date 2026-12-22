@@ -6,7 +6,7 @@ import { db } from '../../db/drizzle.js'
 import { chatParticipants, messages } from '../../db/schema/chats.js'
 import { ai } from '../ai/index.js'
 
-const minimumSimilarity = 0.55
+const minimumSimilarity = 0.6
 const maximumDistance = 1 - minimumSimilarity
 
 function httpError(statusCode: number, message: string) {

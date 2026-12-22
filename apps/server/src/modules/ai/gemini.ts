@@ -1,5 +1,5 @@
 import { env } from '../../config/env.js'
-import type { AiProvider, GenerateTextInput } from './types.js'
+import type { AiProvider, GenerateTextInput, StreamTextInput } from './types.js'
 
 const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta'
 
@@ -10,6 +10,90 @@ type GeminiGenerateResponse = {
 type GeminiEmbedResponse = {
   embeddings?: { values?: number[] }[]
 } & GeminiError
+
+function buildGenerationConfig(
+  input: Pick<GenerateTextInput, 'maxOutputTokens' | 'temperature' | 'responseFormat'>,
+) {
+  return {
+    ...(input.maxOutputTokens ? { maxOutputTokens: input.maxOutputTokens } : {}),
+    ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
+    ...(input.responseFormat === 'json' ? { responseMimeType: 'application/json' } : {}),
+  }
+}
+
+function parseStreamText(line: string) {
+  const trimmed = line.trim()
+  if (!trimmed.startsWith('data:')) return null
+  const data = trimmed.slice(5).trim()
+  if (!data || data === '[DONE]') return null
+  try {
+    const payload = JSON.parse(data) as GeminiGenerateResponse
+    return payload.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('') ?? null
+  } catch {
+    return null
+  }
+}
+
+async function* geminiStreamText(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+): AsyncIterable<string> {
+  const controller = new AbortController()
+  const timeout = setTimeout(
+    () => controller.abort(new Error('Gemini request timed out')),
+    env.AI_TIMEOUT_MS,
+  )
+  const abort = () => controller.abort()
+  signal?.addEventListener('abort', abort, { once: true })
+
+  try {
+    const response = await fetch(`${GEMINI_BASE_URL}/${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': env.AI_API_KEY },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    })
+
+    if (!response.ok || !response.body) {
+      const payload = (await response.json().catch(() => null)) as GeminiError | null
+      const message =
+        payload?.error?.message ?? `Gemini request failed with status ${response.status}`
+      const err = new Error(message) as Error & { statusCode?: number }
+      err.statusCode = response.status === 429 ? 429 : 502
+      throw err
+    }
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() ?? ''
+        for (const line of lines) {
+          const text = parseStreamText(line)
+          if (text) yield text
+        }
+      }
+      const text = parseStreamText(buffer)
+      if (text) yield text
+    } finally {
+      reader.releaseLock()
+    }
+  } catch (error) {
+    if (controller.signal.aborted && !signal?.aborted)
+      throw new Error('Gemini request timed out', { cause: error })
+    throw error
+  } finally {
+    clearTimeout(timeout)
+    signal?.removeEventListener('abort', abort)
+  }
+}
 
 async function geminiFetch<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(`${GEMINI_BASE_URL}/${path}`, {
@@ -43,11 +127,11 @@ export const geminiProvider: AiProvider = {
       {
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
-        generationConfig: {
-          ...(maxOutputTokens ? { maxOutputTokens } : {}),
-          ...(temperature !== undefined ? { temperature } : {}),
-          ...(responseFormat === 'json' ? { responseMimeType: 'application/json' } : {}),
-        },
+        generationConfig: buildGenerationConfig({
+          maxOutputTokens,
+          temperature,
+          responseFormat,
+        }),
       },
     )
 
@@ -57,6 +141,29 @@ export const geminiProvider: AiProvider = {
       .trim()
     if (!text) throw new Error('Gemini returned an empty response')
     return text
+  },
+
+  streamText({
+    system,
+    prompt,
+    maxOutputTokens,
+    temperature,
+    responseFormat,
+    signal,
+  }: StreamTextInput) {
+    return geminiStreamText(
+      `models/${encodeURIComponent(env.AI_MODEL)}:streamGenerateContent?alt=sse`,
+      {
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
+        generationConfig: buildGenerationConfig({
+          maxOutputTokens,
+          temperature,
+          responseFormat,
+        }),
+      },
+      signal,
+    )
   },
 
   async embed(texts: string[]) {

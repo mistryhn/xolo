@@ -9,4 +9,4 @@ export const ai: AiProvider = (() => {
   }
 })()
 
-export type { AiProvider, GenerateTextInput } from './types.js'
+export type { AiProvider, GenerateTextInput, StreamTextInput } from './types.js'
