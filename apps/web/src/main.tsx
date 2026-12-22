@@ -466,7 +466,10 @@ function App() {
                       </span>
                       <span className="row-copy">
                         <strong>{chat.otherUser.name}</strong>
-                        <small>{chat.lastMessage?.body ?? 'Start a conversation'}</small>
+                        <small>
+                          {chat.lastMessage?.body ||
+                            (chat.lastMessage ? 'Image' : 'Start a conversation')}
+                        </small>
                       </span>
                       {chat.lastMessage && (
                         <time>
@@ -482,6 +485,7 @@ function App() {
               )}
             </aside>
             <ChatWindow
+              key={activeChatId ?? 'none'}
               title={active?.otherUser.name ?? ''}
               otherUserId={active?.otherUser.id ?? ''}
               currentUserId={session.user.id}

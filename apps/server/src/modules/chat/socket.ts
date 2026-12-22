@@ -16,6 +16,7 @@ import { messages, reactions } from '../../db/schema/chats.js'
 import { chats } from '../../db/schema/chats.js'
 import { hasTurnServer, iceServers } from '../../config/env.js'
 import { users } from '../../db/schema/users.js'
+import { attachmentToDto } from '../media/service.js'
 type XoloSocket = Socket<ClientToServerEvents, ServerToClientEvents> & { data: { userId: string } }
 
 async function emitPresenceSnapshot(
@@ -249,21 +250,29 @@ export function registerChatSocket(
   socket.on('chat:message', async (data, ack) => {
     try {
       const input = messageSchema.parse(data)
-      const message = await addMessage(input.chatId, socket.data.userId, input.body, input.clientId)
-      console.log('message', message)
-      if (!message) return ack({ ok: true })
+      const result = await addMessage(
+        input.chatId,
+        socket.data.userId,
+        input.body,
+        input.clientId,
+        input.attachmentIds,
+      )
+      if (!result) return ack({ ok: true })
       const { participant } = await joinChat(input.chatId, socket.data.userId)
-      io.to(`chat:${input.chatId}`).to(`user:${socket.data.userId}`).emit('chat:message', {
-        id: message.id,
-        chatId: message.chatId,
-        body: message.body,
-        alias: participant.alias,
-        senderId: message.senderId,
-        createdAt: message.createdAt.toISOString(),
-        clientId: message.clientId,
-      })
-      queueModeration(io, input.chatId, socket.data.userId, message)
-      queueMessageEmbedding(message.id, message.body)
+      io.to(`chat:${input.chatId}`)
+        .to(`user:${socket.data.userId}`)
+        .emit('chat:message', {
+          id: result.message.id,
+          chatId: result.message.chatId,
+          body: result.message.body,
+          alias: participant.alias,
+          senderId: result.message.senderId,
+          createdAt: result.message.createdAt.toISOString(),
+          clientId: result.message.clientId,
+          attachments: result.attachments.map(attachmentToDto),
+        })
+      queueModeration(io, input.chatId, socket.data.userId, result.message)
+      queueMessageEmbedding(result.message.id, result.message.body)
       await stopTyping(input.chatId, socket.data.userId)
       io.to(`chat:${input.chatId}`).emit('typing:update', {
         chatId: input.chatId,

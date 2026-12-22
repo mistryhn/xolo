@@ -18,6 +18,10 @@ This file tracks implemented AI features, future ideas, and the recommended next
 - **Smart Action Items** — Extract tasks, dates, and reminders from conversations.
 - **In-chat AI Assistant with RAG** — Ask questions about the current conversation and get streamed answers with source citations.
 
+### Media
+
+- **Image Attachments** — Upload and share JPEG, PNG, and WebP images with protected participant-only delivery.
+
 ### Safety & Moderation
 
 - **Spam/Scam Detection** — Flag phishing attempts and suspicious links or messages in real time.
@@ -38,7 +42,7 @@ New concepts to learn:
 - Blur-until-reviewed moderation flows
 - File validation and size limits
 
-This requires building image attachments first, so it is a larger scope than the RAG assistant. It is the strongest next step for new AI architecture after RAG.
+Image attachments are now implemented. Media Safety Detection adds NSFW and unsafe-image scanning, asynchronous processing, and blur-until-reviewed controls.
 
 ## Other Level-Up Options
 

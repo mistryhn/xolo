@@ -9,15 +9,36 @@ export const registerSchema = z.object({
 })
 export const loginSchema = z.object({ email: emailSchema, password: passwordSchema })
 export const createChatSchema = z.object({ recipientId: z.string().uuid() })
-export const messageSchema = z.object({
-  chatId: z.string().uuid(),
-  body: z.string().trim().min(1).max(1000),
-  clientId: z.string().uuid(),
+export const attachmentIdSchema = z.string().uuid()
+export const attachmentSchema = z.object({
+  id: z.string().uuid(),
+  mimeType: z.string().trim().min(1).max(64),
+  sizeBytes: z.number().int().positive(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  url: z.string().trim().min(1),
 })
-export const sendMessageSchema = z.object({
-  body: z.string().trim().min(1).max(1000),
-  clientId: z.string().uuid(),
-})
+export const messageSchema = z
+  .object({
+    chatId: z.string().uuid(),
+    body: z.string().trim().max(1000).default(''),
+    clientId: z.string().uuid(),
+    attachmentIds: z.array(z.string().uuid()).max(3).default([]),
+  })
+  .refine((value) => value.body.length > 0 || value.attachmentIds.length > 0, {
+    message: 'Message must contain text or an image',
+    path: ['body'],
+  })
+export const sendMessageSchema = z
+  .object({
+    body: z.string().trim().max(1000).default(''),
+    clientId: z.string().uuid(),
+    attachmentIds: z.array(z.string().uuid()).max(3).default([]),
+  })
+  .refine((value) => value.body.length > 0 || value.attachmentIds.length > 0, {
+    message: 'Message must contain text or an image',
+    path: ['body'],
+  })
 export const reactionSchema = z.object({
   messageId: z.string().uuid(),
   emoji: z.string().trim().min(1).max(16),
@@ -91,6 +112,7 @@ export const assistantSourceSchema = z.object({
   createdAt: z.string(),
   similarity: z.number().min(0).max(1).default(0),
 })
+export type Attachment = z.infer<typeof attachmentSchema>
 export type RegisterInput = z.infer<typeof registerSchema>
 export type LoginInput = z.infer<typeof loginSchema>
 export type CreateChatInput = z.infer<typeof createChatSchema>

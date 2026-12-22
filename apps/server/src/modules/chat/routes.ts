@@ -15,6 +15,7 @@ import { extractActionItems, generateReplySuggestions, summarizeChat } from '../
 import { queueMessageEmbedding } from '../search/embedding.js'
 import { searchChat } from '../search/service.js'
 import { getOnlineStates } from '../presence/service.js'
+import { attachmentToDto, getAttachmentsForMessages } from '../media/service.js'
 
 export async function chatRoutes(app: FastifyInstance) {
   app.get('/contacts', { onRequest: [app.authenticate] }, async (request) => {
@@ -131,22 +132,23 @@ export async function chatRoutes(app: FastifyInstance) {
 
   app.post('/:chatId/messages', { onRequest: [app.authenticate] }, async (request, reply) => {
     const chatId = (request.params as { chatId: string }).chatId
-    const { body, clientId } = sendMessageSchema.parse(request.body)
-    const message = await addMessage(chatId, request.user.sub, body, clientId)
-    if (!message) return { data: null }
+    const { body, clientId, attachmentIds } = sendMessageSchema.parse(request.body)
+    const result = await addMessage(chatId, request.user.sub, body, clientId, attachmentIds)
+    if (!result) return { data: null }
     const sender = await participant(chatId, request.user.sub)
     const data = {
-      id: message.id,
-      chatId: message.chatId,
-      body: message.body,
+      id: result.message.id,
+      chatId: result.message.chatId,
+      body: result.message.body,
       alias: sender?.alias ?? 'User',
-      senderId: message.senderId,
-      createdAt: message.createdAt.toISOString(),
-      clientId: message.clientId,
+      senderId: result.message.senderId,
+      createdAt: result.message.createdAt.toISOString(),
+      clientId: result.message.clientId,
+      attachments: result.attachments.map(attachmentToDto),
     }
     app.io.to(`chat:${chatId}`).to(`user:${request.user.sub}`).emit('chat:message', data)
-    queueModeration(app.io, chatId, request.user.sub, message)
-    queueMessageEmbedding(message.id, message.body)
+    queueModeration(app.io, chatId, request.user.sub, result.message)
+    queueMessageEmbedding(result.message.id, result.message.body)
     return reply.status(201).send({ data })
   })
 
@@ -235,6 +237,9 @@ export async function chatRoutes(app: FastifyInstance) {
           history.map((message) => message.id),
         ),
       )
+    const attachmentsByMessage = await getAttachmentsForMessages(
+      history.map((message) => message.id),
+    )
     const reactionsByMessage = new Map<string, typeof reactionRows>()
     for (const reaction of reactionRows) {
       const rows = reactionsByMessage.get(reaction.messageId) ?? []
@@ -245,6 +250,7 @@ export async function chatRoutes(app: FastifyInstance) {
       data: history.map((message) => ({
         ...message,
         alias: aliases.get(message.senderId) ?? 'User',
+        attachments: attachmentsByMessage.get(message.id) ?? [],
         reactions: [
           ...(reactionsByMessage.get(message.id) ?? [])
             .reduce((groups, row) => {

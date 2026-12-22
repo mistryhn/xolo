@@ -1,11 +1,14 @@
 import Fastify from 'fastify'
 import cors from '@fastify/cors'
 import jwt from '@fastify/jwt'
+import multipart from '@fastify/multipart'
 import { env, hasTurnServer } from './config/env.js'
 import { registerErrorHandler } from './plugins/error-handler.js'
 import { authRoutes } from './modules/auth/routes.js'
 import { chatRoutes } from './modules/chat/routes.js'
 import { aiRoutes } from './modules/ai/routes.js'
+import { mediaRoutes } from './modules/media/routes.js'
+import { startAttachmentCleanup } from './modules/media/service.js'
 import { attachSockets } from './sockets/index.js'
 import { pool } from './db/drizzle.js'
 import { connectRedis, disconnectRedis } from './redis/client.js'
@@ -33,6 +36,9 @@ if (!hasTurnServer)
   app.log.warn('ICE_SERVERS has no TURN relay; video calls may fail across restrictive networks')
 await app.register(cors, { origin: env.WEB_ORIGIN })
 await app.register(jwt, { secret: env.JWT_SECRET })
+await app.register(multipart, {
+  limits: { fileSize: env.MAX_UPLOAD_BYTES, files: 1, fields: 1 },
+})
 
 app.decorate('authenticate', async (request) => {
   await request.jwtVerify()
@@ -44,8 +50,10 @@ app.decorate('io', await attachSockets(app))
 await app.register(authRoutes, { prefix: '/api/auth' })
 await app.register(chatRoutes, { prefix: '/api/chats' })
 await app.register(aiRoutes, { prefix: '/api/ai' })
+await app.register(mediaRoutes, { prefix: '/api' })
 app.addHook('onClose', async () => {
   await pool.end()
   await disconnectRedis()
 })
+startAttachmentCleanup()
 await app.listen({ port: env.SERVER_PORT, host: '0.0.0.0' })

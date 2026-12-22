@@ -10,6 +10,7 @@ Xolo is a full-stack realtime chat application with video calls, presence, typin
 - **Message Date Separators** - Messages grouped by Today/Yesterday/specific dates
 - **Video Calls** - WebRTC-powered peer-to-peer video calls with ICE/STUN/TURN support
 - **Reactions** - React to messages with emojis
+- **Image Attachments** - Upload and share JPEG, PNG, and WebP images with protected media access
 - **Dark/Light Theme** - Toggle between themes
 - **Secure Auth** - JWT-based authentication with Argon2 password hashing
 
@@ -47,6 +48,7 @@ AI features require a Google Gemini API key. See [AI Configuration](#ai-configur
 - **Vector Search**: Gemini embeddings with pgvector HNSW indexing
 - **AI**: Google Gemini (`generateContent`, `streamGenerateContent`, and `batchEmbedContents`)
 - **AI Assistant**: RAG retrieval with streamed responses and source citations
+- **Media**: Local disk storage with Sharp validation, re-encoding, and authenticated image delivery
 - **Cache/Realtime**: Redis (for presence, typing, Socket.IO adapter)
 - **Protocol**: Shared types/schemas in `@xolo/protocol`
 
@@ -110,6 +112,7 @@ See `.env.example` for all configuration options including:
 - Web origin
 - ICE servers for WebRTC (STUN/TURN)
 - Google Gemini API key, model, and embedding settings
+- Upload directory, maximum upload size, and maximum image dimensions
 
 ## AI Configuration
 
@@ -125,6 +128,40 @@ AI_TIMEOUT_MS=20000
 ```
 
 Semantic search uses `pgvector` with 1536-dimensional embeddings and an HNSW index. New messages are embedded automatically; existing messages can be embedded with the backfill script. The in-chat AI assistant retrieves relevant and recent messages, streams Gemini responses over Socket.IO, and links answers back to source messages.
+
+## Image Attachments
+
+Images are uploaded through `POST /api/uploads` and served through the authenticated `GET /api/media/:attachmentId` endpoint. The server validates magic bytes, re-encodes images with Sharp to strip metadata, and rejects unsupported or oversized files. Media can be stored locally or in a private S3 bucket.
+
+Accepted formats:
+
+- JPEG
+- PNG
+- WebP
+
+Limits:
+
+- 5 MB per image
+- 3 images per message
+- 4096 px maximum dimension
+- Image-only messages are supported
+
+Relevant environment variables:
+
+```env
+STORAGE_DRIVER=s3
+S3_REGION=ap-south-1
+S3_BUCKET=xolo-media-app
+S3_ACCESS_KEY_ID=your-access-key-id
+S3_SECRET_ACCESS_KEY=your-secret-access-key
+S3_ENDPOINT=
+S3_FORCE_PATH_STYLE=false
+
+MAX_UPLOAD_BYTES=5242880
+MAX_IMAGE_DIMENSION=4096
+```
+
+Use `STORAGE_DRIVER=local` and `UPLOAD_DIR=./uploads` for local disk storage. For AWS, leave `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` empty when using an IAM role, and leave `S3_ENDPOINT` empty. For S3-compatible providers such as Cloudflare R2 or MinIO, set `S3_ENDPOINT` and configure `S3_FORCE_PATH_STYLE` as required by the provider. Keep the bucket private; the backend remains the authenticated media proxy.
 
 ## Testing on Slow Networks
 

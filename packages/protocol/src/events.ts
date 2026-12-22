@@ -1,4 +1,4 @@
-import type { AssistantAskInput, AssistantSource, ModerationResult } from './schemas.js'
+import type { AssistantAskInput, AssistantSource, Attachment, ModerationResult } from './schemas.js'
 
 export type PresenceState = { online: boolean; lastSeenAt: string | null }
 
@@ -36,6 +36,7 @@ export type ServerToClientEvents = {
     senderId: string
     createdAt: string
     clientId: string
+    attachments: Attachment[]
   }) => void
   'chat:reaction': (data: {
     messageId: string
@@ -94,7 +95,7 @@ export type ClientToServerEvents = {
     ack: (result: { ok: true } | { error: string }) => void,
   ) => void
   'chat:message': (
-    data: { chatId: string; body: string; clientId: string },
+    data: { chatId: string; body?: string; clientId: string; attachmentIds?: string[] },
     ack: (result: { ok: true } | { error: string }) => void,
   ) => void
   'chat:reaction': (

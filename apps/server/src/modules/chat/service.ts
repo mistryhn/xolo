@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { db } from '../../db/drizzle.js'
-import { chats, chatParticipants, messages, reactions } from '../../db/schema/chats.js'
+import { attachments, chats, chatParticipants, messages, reactions } from '../../db/schema/chats.js'
 import { users } from '../../db/schema/users.js'
 
 export async function createChat(userId: string, recipientId: string) {
@@ -116,16 +116,49 @@ export async function joinChat(chatId: string, userId: string) {
   }
 }
 
-export async function addMessage(chatId: string, userId: string, body: string, clientId: string) {
+function badRequest(message: string) {
+  return Object.assign(new Error(message), { statusCode: 400 })
+}
+
+export async function addMessage(
+  chatId: string,
+  userId: string,
+  body: string,
+  clientId: string,
+  attachmentIds: string[] = [],
+) {
   const [chat] = await db.select().from(chats).where(eq(chats.id, chatId)).limit(1)
   if (!chat || chat.status === 'closed' || !(await participant(chatId, userId)))
     throw new Error('You cannot message this chat')
-  const [message] = await db
-    .insert(messages)
-    .values({ chatId, senderId: userId, body, clientId })
-    .onConflictDoNothing()
-    .returning()
-  return message
+  if (new Set(attachmentIds).size !== attachmentIds.length)
+    throw badRequest('Duplicate attachments are not allowed')
+
+  return db.transaction(async (tx) => {
+    const [message] = await tx
+      .insert(messages)
+      .values({ chatId, senderId: userId, body, clientId })
+      .onConflictDoNothing()
+      .returning()
+    if (!message) return undefined
+
+    const linked = []
+    for (const [position, attachmentId] of attachmentIds.entries()) {
+      const [row] = await tx
+        .update(attachments)
+        .set({ messageId: message.id, position })
+        .where(
+          and(
+            eq(attachments.id, attachmentId),
+            eq(attachments.uploaderId, userId),
+            isNull(attachments.messageId),
+          ),
+        )
+        .returning()
+      if (!row) throw badRequest('One or more attachments are unavailable')
+      linked.push(row)
+    }
+    return { message, attachments: linked }
+  })
 }
 
 export async function toggleReaction(messageId: string, userId: string, emoji: string) {

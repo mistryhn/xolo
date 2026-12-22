@@ -8,6 +8,7 @@ export function queueModeration(
   userId: string,
   message: { id: string; body: string },
 ) {
+  if (!message.body.trim()) return
   void moderateMessage(message.id, message.body)
     .then((moderation) => {
       io.to(`chat:${chatId}`).to(`user:${userId}`).emit('chat:moderation', {

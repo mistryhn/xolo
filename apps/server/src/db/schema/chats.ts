@@ -85,3 +85,25 @@ export const reactions = pgTable(
   },
   (t) => [uniqueIndex('reaction_once').on(t.messageId, t.userId, t.emoji)],
 )
+
+export const attachments = pgTable(
+  'attachments',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    uploaderId: uuid('uploader_id')
+      .notNull()
+      .references(() => users.id),
+    messageId: uuid('message_id').references(() => messages.id),
+    position: integer('position').notNull().default(0),
+    storageKey: varchar('storage_key', { length: 255 }).notNull(),
+    mimeType: varchar('mime_type', { length: 64 }).notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index('attachments_message_id_idx').on(t.messageId),
+    uniqueIndex('attachments_storage_key_idx').on(t.storageKey),
+  ],
+)

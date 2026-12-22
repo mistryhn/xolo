@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { useChatStore } from '../../store/chatStore'
 import { usePresenceStore } from '../../store/presenceStore'
 import { formatLastSeen, formatMessageDay, isSameDay } from '../../lib/dates'
@@ -7,8 +7,20 @@ import { fetchWithRetry } from '../../lib/fetchWithRetry'
 import { enqueueMessage } from '../../lib/messageQueue'
 import { postAi } from '../../lib/aiClient'
 import { useVideoCall } from './useVideoCall'
-import type { ActionItem, AssistantSource, RewriteTone, SearchResult } from '@xolo/protocol'
+import type {
+  ActionItem,
+  AssistantSource,
+  Attachment,
+  RewriteTone,
+  SearchResult,
+} from '@xolo/protocol'
+import { MediaImage } from './MediaImage'
 const api = import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
+const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+const MAX_IMAGES = 3
+
+type SelectedImage = { id: string; file: File; previewUrl: string }
 
 const LANGUAGES = [
   'English',
@@ -77,6 +89,7 @@ export function ChatWindow({
   const setTyping = usePresenceStore((state) => state.setTyping)
   const [body, setBody] = useState('')
   const [sending, setSending] = useState(false)
+  const [selectedImages, setSelectedImages] = useState<SelectedImage[]>([])
   const [suggestionState, setSuggestionState] = useState<{ chatId: string; items: string[] }>({
     chatId: '',
     items: [],
@@ -119,11 +132,97 @@ export function ChatWindow({
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
   const composer = useRef<HTMLInputElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const selectedImagesRef = useRef<SelectedImage[]>([])
   const typingActive = useRef(false)
   const lastTypingSent = useRef(0)
   const assistantRequestRef = useRef<string | null>(null)
   const partnerTyping = typingState?.typing ?? false
   const typingUpdatedAt = typingState?.updatedAt ?? 0
+
+  useEffect(() => {
+    selectedImagesRef.current = selectedImages
+  }, [selectedImages])
+
+  useEffect(
+    () => () => {
+      selectedImagesRef.current.forEach((image) => URL.revokeObjectURL(image.previewUrl))
+      selectedImagesRef.current = []
+    },
+    [],
+  )
+
+  const clearSelectedImages = useCallback(() => {
+    setSelectedImages((current) => {
+      current.forEach((image) => URL.revokeObjectURL(image.previewUrl))
+      return []
+    })
+  }, [])
+
+  const uploadImage = useCallback(
+    async (file: File): Promise<Attachment> => {
+      const formData = new FormData()
+      formData.append('file', file)
+      const response = await fetchWithRetry(`${api}/api/uploads`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}` },
+        body: formData,
+        timeout: 30000,
+        retries: 0,
+      })
+      const json = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(json?.error?.message ?? 'Could not upload image')
+      if (!json?.data) throw new Error('Image upload returned no data')
+      return json.data as Attachment
+    },
+    [token],
+  )
+
+  const addSelectedImages = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(event.target.files ?? [])
+      event.target.value = ''
+      if (!files.length) return
+      const remaining = MAX_IMAGES - selectedImages.length
+      if (remaining <= 0) {
+        onError(`You can attach up to ${MAX_IMAGES} images`)
+        return
+      }
+      const accepted: SelectedImage[] = []
+      let message = ''
+      for (const file of files) {
+        if (accepted.length >= remaining) {
+          message = `You can attach up to ${MAX_IMAGES} images`
+          break
+        }
+        if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
+          message = 'Only JPEG, PNG, and WebP images are supported'
+          continue
+        }
+        if (file.size > MAX_IMAGE_BYTES) {
+          message = 'Each image must be 5 MB or smaller'
+          continue
+        }
+        accepted.push({
+          id: crypto.randomUUID(),
+          file,
+          previewUrl: URL.createObjectURL(file),
+        })
+      }
+      if (accepted.length) setSelectedImages((current) => [...current, ...accepted])
+      if (message) onError(message)
+      else if (accepted.length) onError('')
+    },
+    [onError, selectedImages.length],
+  )
+
+  const removeSelectedImage = useCallback((id: string) => {
+    setSelectedImages((current) => {
+      const target = current.find((image) => image.id === id)
+      if (target) URL.revokeObjectURL(target.previewUrl)
+      return current.filter((image) => image.id !== id)
+    })
+  }, [])
 
   const stopTyping = useCallback(() => {
     if (!activeChatId || !typingActive.current) return
@@ -790,9 +889,18 @@ export function ChatWindow({
                   }}
                 >
                   <div className={`message-bubble ${hidden ? 'message-bubble-flagged' : ''}`}>
-                    <span>
-                      {hidden ? 'Message hidden — possible spam or harmful content' : m.body}
-                    </span>
+                    {!hidden && (m.attachments?.length ?? 0) > 0 && (
+                      <span className="message-images">
+                        {m.attachments!.map((attachment) => (
+                          <MediaImage key={attachment.id} attachment={attachment} token={token} />
+                        ))}
+                      </span>
+                    )}
+                    {(hidden || m.body) && (
+                      <span className="message-text">
+                        {hidden ? 'Message hidden — possible spam or harmful content' : m.body}
+                      </span>
+                    )}
                     <time>
                       {new Date(m.createdAt).toLocaleTimeString([], {
                         hour: '2-digit',
@@ -859,7 +967,7 @@ export function ChatWindow({
                       type="button"
                       className="translate-button"
                       onClick={() => void toggleTranslation(m.id, m.body)}
-                      disabled={translatingMessage || hidden}
+                      disabled={translatingMessage || hidden || !m.body.trim()}
                       title={`Translate to ${targetLanguage}`}
                     >
                       {translated
@@ -969,23 +1077,49 @@ export function ChatWindow({
           </button>
         ))}
       </div>
+      {selectedImages.length > 0 && (
+        <div className="composer-attachments">
+          {selectedImages.map((image) => (
+            <div key={image.id} className="composer-attachment">
+              <img src={image.previewUrl} alt="Selected image preview" />
+              <button
+                type="button"
+                onClick={() => removeSelectedImage(image.id)}
+                disabled={sending}
+                aria-label="Remove selected image"
+                title="Remove image"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       <form
         className="message-composer"
         onSubmit={async (e) => {
           e.preventDefault()
           const clientId = crypto.randomUUID()
           const text = body.trim()
-          if (!text || sending) return
+          const hasImages = selectedImages.length > 0
+          if ((!text && !hasImages) || sending) return
           stopTyping()
           setSending(true)
           try {
+            const attachments = hasImages
+              ? await Promise.all(selectedImages.map((image) => uploadImage(image.file)))
+              : []
             const response = await fetchWithRetry(`${api}/api/chats/${activeChatId}/messages`, {
               method: 'POST',
               headers: {
                 'content-type': 'application/json',
                 authorization: `Bearer ${token}`,
               },
-              body: JSON.stringify({ body: text, clientId }),
+              body: JSON.stringify({
+                body: text,
+                clientId,
+                attachmentIds: attachments.map((attachment) => attachment.id),
+              }),
               timeout: 15000,
               retries: 1,
             })
@@ -994,12 +1128,13 @@ export function ChatWindow({
             if (json.data)
               add({ ...json.data, createdAt: new Date(json.data.createdAt).toISOString() })
             setBody('')
+            clearSelectedImages()
             setSuggestionState({ chatId: activeChatId ?? '', items: [] })
             setSummaryState(null)
             setActionItemsState(null)
             onError('')
           } catch (cause) {
-            if (!navigator.onLine || !socket.connected) {
+            if (!hasImages && (!navigator.onLine || !socket.connected)) {
               enqueueMessage({ chatId: activeChatId, body: text, clientId, token })
               onError('Message queued. It will send when connection is restored.')
               setBody('')
@@ -1011,6 +1146,25 @@ export function ChatWindow({
           }
         }}
       >
+        <input
+          ref={fileInputRef}
+          className="composer-file-input"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          multiple
+          onChange={addSelectedImages}
+          disabled={sending || selectedImages.length >= MAX_IMAGES}
+        />
+        <button
+          type="button"
+          className="attach-button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={sending || selectedImages.length >= MAX_IMAGES}
+          aria-label="Attach images"
+          title="Attach images"
+        >
+          +
+        </button>
         <input
           ref={composer}
           value={body}
@@ -1036,7 +1190,7 @@ export function ChatWindow({
         />
         <button
           className="send-button"
-          disabled={!body.trim() || sending}
+          disabled={(!body.trim() && selectedImages.length === 0) || sending}
           aria-label="Send message"
         >
           {sending ? 'Sending' : 'Send'}

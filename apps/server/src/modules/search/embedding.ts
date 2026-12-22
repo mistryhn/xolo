@@ -19,6 +19,7 @@ export async function embedMessage(messageId: string, body: string) {
 }
 
 export function queueMessageEmbedding(messageId: string, body: string) {
+  if (!body.trim()) return
   void embedMessage(messageId, body).catch((error) => {
     console.error('[embeddings] failed', { messageId, error })
   })
