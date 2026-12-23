@@ -2,6 +2,10 @@
 
 This file tracks implemented AI features, future ideas, and the recommended next feature for Xolo.
 
+## Post-Solution TODO (Urgent)
+
+- [ ] **Replace S3 static IAM user credentials with an IAM role after the full solution is built.** The current S3 integration uses `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` for local development. Before production deployment, attach a least-privilege IAM role to the deployed compute resource (EC2/ECS/Lambda), remove static keys from production environment variables, and rotate/delete the development access key. Required S3 permissions remain `s3:PutObject`, `s3:GetObject`, and `s3:DeleteObject` on `attachments/*`.
+
 ## Implemented AI Features
 
 ### Messaging Assistance
@@ -21,6 +25,7 @@ This file tracks implemented AI features, future ideas, and the recommended next
 ### Media
 
 - **Image Attachments** — Upload and share JPEG, PNG, and WebP images with protected participant-only delivery.
+- **Media Safety Detection** — Scan uploaded images asynchronously with Gemini multimodal moderation using BullMQ/Redis. Images start `pending`, then become `safe`, `flagged`, or `failed`; only `safe` bytes are served, status updates stream over Socket.IO, failed scans retry with exponential backoff, and the backend recovers pending scans on startup and periodically. Use `pnpm --filter @xolo/server media:scan-backfill` to enqueue legacy `pending`/`failed` rows.
 
 ### Safety & Moderation
 
@@ -30,27 +35,11 @@ This file tracks implemented AI features, future ideas, and the recommended next
 
 ## Recommended Next Feature
 
-### Media Safety Detection
-
-Add NSFW and unsafe-image detection for uploaded media.
-
-New concepts to learn:
-
-- Multimodal AI input
-- Image uploads and object storage
-- Asynchronous processing queues
-- Blur-until-reviewed moderation flows
-- File validation and size limits
-
-Image attachments are now implemented. Media Safety Detection adds NSFW and unsafe-image scanning, asynchronous processing, and blur-until-reviewed controls.
-
-## Other Level-Up Options
-
 ### Real-time Captions and Live Call Notes
 
 Transcribe WebRTC calls and generate notes or action items.
 
-New concepts:
+New concepts to learn:
 
 - Audio capture with WebRTC and AudioWorklet
 - Audio chunking and streaming
@@ -59,7 +48,9 @@ New concepts:
 - Speaker diarization
 - Call summary generation
 
-This is the most advanced option and should come after the media pipeline work.
+This is the most advanced option and should follow the completed image attachments and media safety pipeline.
+
+## Other Level-Up Options
 
 ### Smart Notification Digest
 
@@ -91,8 +82,7 @@ Extend the implemented in-chat assistant with:
 
 ## Recommended Order
 
-1. Media Safety Detection
-2. Real-time Captions and Live Call Notes
-3. Smart Notification Digest
-4. RAG Assistant Follow-Ups
-5. Auto Chat Titles/Topics
+1. Real-time Captions and Live Call Notes
+2. Smart Notification Digest
+3. RAG Assistant Follow-Ups
+4. Auto Chat Titles/Topics

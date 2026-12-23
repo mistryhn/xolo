@@ -6,7 +6,7 @@ import { fetchWithRetry } from './lib/fetchWithRetry'
 import { getQueue, removeFromQueue } from './lib/messageQueue'
 import { useChatStore, type Message } from './store/chatStore'
 import { usePresenceStore } from './store/presenceStore'
-import type { PresenceState } from '@xolo/protocol'
+import type { AttachmentStatusUpdate, PresenceState } from '@xolo/protocol'
 import { ThemeProvider } from './theme/ThemeProvider'
 import { ThemeToggle } from './theme/ThemeToggle'
 import { VideoCallOverlay, VideoCallProvider } from './features/chat/useVideoCall'
@@ -45,6 +45,7 @@ function App() {
     add,
     applyReaction,
     applyModeration,
+    applyAttachmentStatus,
   } = useChatStore()
   const { setPresence, setTyping } = usePresenceStore()
   const flushingQueue = useRef(false)
@@ -137,6 +138,7 @@ function App() {
       applyReaction(reaction, session.user.id)
     const receiveModeration = (data: { messageId: string; moderation: Message['moderation'] }) =>
       applyModeration(data.messageId, data.moderation ?? null)
+    const receiveAttachmentStatus = (data: AttachmentStatusUpdate) => applyAttachmentStatus(data)
     const receivePresence = (data: { userId: string } & PresenceState) =>
       setPresence(data.userId, { online: data.online, lastSeenAt: data.lastSeenAt })
     const receiveTyping = (data: { chatId: string; userId: string; typing: boolean }) =>
@@ -157,6 +159,7 @@ function App() {
     socket.on('chat:message', receiveMessage)
     socket.on('chat:reaction', receiveReaction)
     socket.on('chat:moderation', receiveModeration)
+    socket.on('attachment:status', receiveAttachmentStatus)
     socket.on('chat:available', onChatAvailable)
     socket.on('presence:update', receivePresence)
     socket.on('typing:update', receiveTyping)
@@ -174,6 +177,7 @@ function App() {
       socket.off('chat:message', receiveMessage)
       socket.off('chat:reaction', receiveReaction)
       socket.off('chat:moderation', receiveModeration)
+      socket.off('attachment:status', receiveAttachmentStatus)
       socket.off('chat:available', onChatAvailable)
       socket.off('presence:update', receivePresence)
       socket.off('typing:update', receiveTyping)
@@ -190,6 +194,7 @@ function App() {
     add,
     applyReaction,
     applyModeration,
+    applyAttachmentStatus,
     refreshChats,
     setPresence,
     setTyping,

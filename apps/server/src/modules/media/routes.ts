@@ -71,6 +71,19 @@ export async function mediaRoutes(app: FastifyInstance) {
         .send({ error: { code: 'FORBIDDEN', message: 'You cannot view this image' } })
     }
 
+    if (attachment.scanStatus === 'pending' || attachment.scanStatus === 'scanning')
+      return reply
+        .status(409)
+        .send({ error: { code: 'MEDIA_PENDING', message: 'Image is still being checked' } })
+    if (attachment.scanStatus === 'flagged')
+      return reply
+        .status(403)
+        .send({ error: { code: 'MEDIA_FLAGGED', message: 'Image was flagged by safety checks' } })
+    if (attachment.scanStatus === 'failed')
+      return reply
+        .status(403)
+        .send({ error: { code: 'MEDIA_FAILED', message: 'Image could not be verified' } })
+
     const data = await readStoredFile(attachment.storageKey)
     if (!data)
       return reply

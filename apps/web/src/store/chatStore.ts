@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Attachment, ModerationResult } from '@xolo/protocol'
+import type { Attachment, AttachmentStatusUpdate, ModerationResult } from '@xolo/protocol'
 export type Message = {
   id: string
   chatId: string
@@ -26,6 +26,7 @@ export const useChatStore = create<{
   add: (m: Message) => void
   applyReaction: (reaction: ReactionUpdate, currentUserId: string) => void
   applyModeration: (messageId: string, moderation: ModerationResult | null) => void
+  applyAttachmentStatus: (update: AttachmentStatusUpdate) => void
 }>((set) => ({
   activeChatId: null,
   messages: [],
@@ -59,5 +60,25 @@ export const useChatStore = create<{
       messages: s.messages.map((message) =>
         message.id === messageId ? { ...message, moderation } : message,
       ),
+    })),
+  applyAttachmentStatus: (update) =>
+    set((s) => ({
+      messages: s.messages.map((message) => {
+        if (!message.attachments?.some((attachment) => attachment.id === update.attachmentId))
+          return message
+        return {
+          ...message,
+          attachments: message.attachments.map((attachment) =>
+            attachment.id === update.attachmentId
+              ? {
+                  ...attachment,
+                  scanStatus: update.scanStatus,
+                  scanResult: update.scanResult,
+                  scannedAt: update.scannedAt,
+                }
+              : attachment,
+          ),
+        }
+      }),
     })),
 }))

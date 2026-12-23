@@ -21,6 +21,7 @@ const envSchema = z
     AI_PROVIDER: z.enum(['gemini']).default('gemini'),
     AI_API_KEY: z.string().min(1),
     AI_MODEL: z.string().default('gemini-3.5-flash-lite'),
+    AI_MEDIA_MODEL: optionalString,
     AI_EMBEDDING_MODEL: z.string().default('gemini-embedding-001'),
     AI_EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1536),
     AI_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
@@ -31,6 +32,11 @@ const envSchema = z
       .positive()
       .default(5 * 1024 * 1024),
     MAX_IMAGE_DIMENSION: z.coerce.number().int().positive().default(4096),
+    MEDIA_SAFETY_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
+    MEDIA_SCAN_CONCURRENCY: z.coerce.number().int().positive().default(2),
     STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
     S3_REGION: optionalString,
     S3_BUCKET: optionalString,

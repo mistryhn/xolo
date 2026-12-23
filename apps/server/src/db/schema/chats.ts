@@ -10,7 +10,7 @@ import {
   index,
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
-import type { ModerationResult } from '@xolo/protocol'
+import type { MediaModerationResult, MediaScanStatus, ModerationResult } from '@xolo/protocol'
 import { users } from './users.js'
 
 export const chats = pgTable('chats', {
@@ -100,6 +100,12 @@ export const attachments = pgTable(
     sizeBytes: integer('size_bytes').notNull(),
     width: integer('width').notNull(),
     height: integer('height').notNull(),
+    scanStatus: varchar('scan_status', { length: 10 })
+      .$type<MediaScanStatus>()
+      .notNull()
+      .default('pending'),
+    scanResult: jsonb('scan_result').$type<MediaModerationResult | null>(),
+    scannedAt: timestamp('scanned_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [

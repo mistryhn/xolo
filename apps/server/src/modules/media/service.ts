@@ -7,6 +7,7 @@ import { env } from '../../config/env.js'
 import { db } from '../../db/drizzle.js'
 import { attachments } from '../../db/schema/chats.js'
 import { deleteStoredFile, saveStoredFile } from './storage.js'
+import { enqueueAttachmentScan } from './safety.js'
 
 const ALLOWED_IMAGES = {
   'image/jpeg': { ext: 'jpg', format: 'jpeg' },
@@ -29,6 +30,9 @@ export function attachmentToDto(row: AttachmentRow): Attachment {
     width: row.width,
     height: row.height,
     url: `/api/media/${row.id}`,
+    scanStatus: row.scanStatus,
+    scanResult: row.scanResult,
+    scannedAt: row.scannedAt?.toISOString() ?? null,
   }
 }
 
@@ -84,8 +88,14 @@ export async function createAttachment(uploaderId: string, buffer: Buffer) {
         sizeBytes: image.data.length,
         width: image.width,
         height: image.height,
+        scanStatus: env.MEDIA_SAFETY_ENABLED ? 'pending' : 'safe',
       })
       .returning()
+    if (env.MEDIA_SAFETY_ENABLED) {
+      await enqueueAttachmentScan(row.id).catch((error) =>
+        console.error('[media] failed to enqueue scan', { attachmentId: row.id, error }),
+      )
+    }
     return row
   } catch (error) {
     await deleteStoredFile(storageKey).catch(() => undefined)

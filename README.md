@@ -10,7 +10,7 @@ Xolo is a full-stack realtime chat application with video calls, presence, typin
 - **Message Date Separators** - Messages grouped by Today/Yesterday/specific dates
 - **Video Calls** - WebRTC-powered peer-to-peer video calls with ICE/STUN/TURN support
 - **Reactions** - React to messages with emojis
-- **Image Attachments** - Upload and share JPEG, PNG, and WebP images with protected media access
+- **Image Attachments** - Upload and share JPEG, PNG, and WebP images with protected media access and AI safety scanning
 - **Dark/Light Theme** - Toggle between themes
 - **Secure Auth** - JWT-based authentication with Argon2 password hashing
 
@@ -27,6 +27,7 @@ Xolo includes AI-powered chat assistance using Google Gemini:
 - **Semantic Chat Search** - Search messages by meaning using Gemini embeddings, pgvector, and an HNSW index
 - **In-chat AI Assistant** - Ask questions about the current conversation and receive streamed answers with source citations
 - **Safety Moderation** - Detect spam, scams, toxicity, and harassment in real time; flagged messages are hidden by default
+- **Image Safety Moderation** - Scan uploaded images with Gemini multimodal moderation; pending and flagged images stay hidden
 
 AI features require a Google Gemini API key. See [AI Configuration](#ai-configuration).
 
@@ -48,8 +49,9 @@ AI features require a Google Gemini API key. See [AI Configuration](#ai-configur
 - **Vector Search**: Gemini embeddings with pgvector HNSW indexing
 - **AI**: Google Gemini (`generateContent`, `streamGenerateContent`, and `batchEmbedContents`)
 - **AI Assistant**: RAG retrieval with streamed responses and source citations
-- **Media**: Local disk storage with Sharp validation, re-encoding, and authenticated image delivery
-- **Cache/Realtime**: Redis (for presence, typing, Socket.IO adapter)
+- **Media**: Sharp validation and re-encoding, private S3 or local storage, authenticated image delivery, and BullMQ safety scanning
+- **Queue**: BullMQ with Redis for asynchronous media safety scans
+- **Cache/Realtime**: Redis (for presence, typing, Socket.IO adapter, and BullMQ queues)
 - **Protocol**: Shared types/schemas in `@xolo/protocol`
 
 ## Prerequisites
@@ -111,8 +113,9 @@ See `.env.example` for all configuration options including:
 - JWT secret
 - Web origin
 - ICE servers for WebRTC (STUN/TURN)
-- Google Gemini API key, model, and embedding settings
-- Upload directory, maximum upload size, and maximum image dimensions
+- Google Gemini API key, model, media model, and embedding settings
+- Upload directory, maximum upload size, maximum image dimensions, and media safety settings
+- S3 bucket and credential settings for object storage
 
 ## AI Configuration
 
@@ -122,12 +125,15 @@ AI features require a Google Gemini API key:
 AI_PROVIDER=gemini
 AI_API_KEY=your-api-key
 AI_MODEL=gemini-3.5-flash-lite
+AI_MEDIA_MODEL=
 AI_EMBEDDING_MODEL=gemini-embedding-001
 AI_EMBEDDING_DIMENSIONS=1536
 AI_TIMEOUT_MS=20000
 ```
 
 Semantic search uses `pgvector` with 1536-dimensional embeddings and an HNSW index. New messages are embedded automatically; existing messages can be embedded with the backfill script. The in-chat AI assistant retrieves relevant and recent messages, streams Gemini responses over Socket.IO, and links answers back to source messages.
+
+Set `AI_MEDIA_MODEL` to override the model used for image safety scans; when empty it falls back to `AI_MODEL`.
 
 ## Image Attachments
 
@@ -146,9 +152,14 @@ Limits:
 - 4096 px maximum dimension
 - Image-only messages are supported
 
+Uploaded images are scanned asynchronously for safety. New images start as `pending`, then become `safe`, `flagged`, or `failed`. Only `safe` image bytes are served; pending, flagged, and failed images render placeholders in the UI. Socket.IO emits `attachment:status` updates when a scan completes. Pending and failed scans are retried through BullMQ; orphaned images older than 24 hours are cleaned up.
+
 Relevant environment variables:
 
 ```env
+MEDIA_SAFETY_ENABLED=true
+MEDIA_SCAN_CONCURRENCY=2
+
 STORAGE_DRIVER=s3
 S3_REGION=ap-south-1
 S3_BUCKET=xolo-media-app
@@ -180,6 +191,7 @@ Chrome DevTools → Network → Throttling to test:
 - `pnpm db:generate` - Generate migrations
 - `pnpm db:migrate` - Run migrations
 - `pnpm --filter @xolo/server embeddings:backfill` - Generate embeddings for existing messages
+- `pnpm --filter @xolo/server media:scan-backfill` - Enqueue pending/failed image safety scans
 
 ## License
 

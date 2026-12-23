@@ -10,6 +10,16 @@ export const registerSchema = z.object({
 export const loginSchema = z.object({ email: emailSchema, password: passwordSchema })
 export const createChatSchema = z.object({ recipientId: z.string().uuid() })
 export const attachmentIdSchema = z.string().uuid()
+export const mediaScanStatusSchema = z.enum(['pending', 'scanning', 'safe', 'flagged', 'failed'])
+export const mediaModerationResultSchema = z.object({
+  nsfw: z.boolean(),
+  violence: z.boolean(),
+  hate: z.boolean(),
+  selfHarm: z.boolean(),
+  illegal: z.boolean(),
+  severity: z.enum(['none', 'low', 'medium', 'high']),
+  reason: z.string().trim().max(300).default(''),
+})
 export const attachmentSchema = z.object({
   id: z.string().uuid(),
   mimeType: z.string().trim().min(1).max(64),
@@ -17,6 +27,15 @@ export const attachmentSchema = z.object({
   width: z.number().int().positive(),
   height: z.number().int().positive(),
   url: z.string().trim().min(1),
+  scanStatus: mediaScanStatusSchema,
+  scanResult: mediaModerationResultSchema.nullable(),
+  scannedAt: z.string().datetime().nullable(),
+})
+export const attachmentStatusSchema = z.object({
+  attachmentId: z.string().uuid(),
+  scanStatus: mediaScanStatusSchema,
+  scanResult: mediaModerationResultSchema.nullable(),
+  scannedAt: z.string().datetime().nullable(),
 })
 export const messageSchema = z
   .object({
@@ -113,6 +132,9 @@ export const assistantSourceSchema = z.object({
   similarity: z.number().min(0).max(1).default(0),
 })
 export type Attachment = z.infer<typeof attachmentSchema>
+export type MediaScanStatus = z.infer<typeof mediaScanStatusSchema>
+export type MediaModerationResult = z.infer<typeof mediaModerationResultSchema>
+export type AttachmentStatusUpdate = z.infer<typeof attachmentStatusSchema>
 export type RegisterInput = z.infer<typeof registerSchema>
 export type LoginInput = z.infer<typeof loginSchema>
 export type CreateChatInput = z.infer<typeof createChatSchema>

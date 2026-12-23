@@ -9,6 +9,7 @@ import { chatRoutes } from './modules/chat/routes.js'
 import { aiRoutes } from './modules/ai/routes.js'
 import { mediaRoutes } from './modules/media/routes.js'
 import { startAttachmentCleanup } from './modules/media/service.js'
+import { startMediaSafety } from './modules/media/safety.js'
 import { attachSockets } from './sockets/index.js'
 import { pool } from './db/drizzle.js'
 import { connectRedis, disconnectRedis } from './redis/client.js'
@@ -51,7 +52,9 @@ await app.register(authRoutes, { prefix: '/api/auth' })
 await app.register(chatRoutes, { prefix: '/api/chats' })
 await app.register(aiRoutes, { prefix: '/api/ai' })
 await app.register(mediaRoutes, { prefix: '/api' })
+const stopMediaSafety = startMediaSafety(app.io)
 app.addHook('onClose', async () => {
+  await stopMediaSafety()
   await pool.end()
   await disconnectRedis()
 })

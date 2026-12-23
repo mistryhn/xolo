@@ -151,6 +151,7 @@ export async function addMessage(
             eq(attachments.id, attachmentId),
             eq(attachments.uploaderId, userId),
             isNull(attachments.messageId),
+            inArray(attachments.scanStatus, ['pending', 'scanning', 'safe']),
           ),
         )
         .returning()

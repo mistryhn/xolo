@@ -1319,7 +1319,8 @@ button.chat-search-result:hover {
 }
 .message-image,
 .message-image-loading,
-.message-image-error {
+.message-image-error,
+.message-image-placeholder {
   display: block;
   max-width: 240px;
   max-height: 240px;
@@ -1329,13 +1330,29 @@ button.chat-search-result:hover {
   object-fit: contain;
 }
 .message-image-loading,
-.message-image-error {
+.message-image-error,
+.message-image-placeholder {
   display: grid;
-  min-width: 120px;
-  min-height: 80px;
+  min-width: 140px;
+  min-height: 88px;
   place-items: center;
-  padding: 8px;
+  gap: 4px;
+  padding: 10px;
   color: var(--text-muted);
   font-family: ui-sans-serif, system-ui, sans-serif;
   font-size: 11px;
+  text-align: center;
+}
+.message-image-placeholder small {
+  font-size: 10px;
+  opacity: 0.85;
+}
+.message-image-flagged,
+.message-image-failed {
+  border-color: var(--text-danger);
+  background: var(--surface-danger);
+  color: var(--text-danger);
+}
+.message-image-pending {
+  border-style: dashed;
 }
