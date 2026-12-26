@@ -3,9 +3,13 @@ import type {
   AssistantSource,
   Attachment,
   AttachmentStatusUpdate,
+  CallNotes,
+  CallNotesInput,
+  CallNotesState,
   ChatReadInput,
   Digest,
   DigestResumeInput,
+  MessageKind,
   ModerationResult,
   SubtitleConsentInput,
   SubtitleLanguageInput,
@@ -43,6 +47,7 @@ export type ServerToClientEvents = {
   }) => void
   'subtitles:state': (data: SubtitleState) => void
   'subtitles:line': (data: SubtitleLine) => void
+  'call-notes:state': (data: CallNotesState) => void
   'chat:message': (data: {
     id: string
     chatId: string
@@ -52,6 +57,9 @@ export type ServerToClientEvents = {
     createdAt: string
     clientId: string
     attachments: Attachment[]
+    // Left out for normal text messages.
+    kind?: MessageKind
+    callNotes?: CallNotes | null
   }) => void
   'chat:reaction': (data: {
     messageId: string
@@ -117,6 +125,14 @@ export type ClientToServerEvents = {
   'subtitles:audio': (data: { callId: string; chunk: ArrayBuffer | Uint8Array }) => void
   'subtitles:flush': (data: { callId: string }) => void
   'subtitles:stop': (data: { callId: string }) => void
+  'call-notes:start': (
+    data: CallNotesInput,
+    ack: (result: { ok: true } | { error: string }) => void,
+  ) => void
+  'call-notes:stop': (
+    data: CallNotesInput,
+    ack: (result: { ok: true } | { error: string }) => void,
+  ) => void
   'chat:join': (
     data: { chatId: string },
     ack: (result: { alias: string } | { error: string }) => void,

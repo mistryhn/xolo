@@ -25,6 +25,16 @@ const envSchema = z
     CALL_SUBTITLES_MAX_MINUTES: z.coerce.number().int().positive().default(60),
     CALL_SUBTITLES_CONCURRENCY: z.coerce.number().int().positive().default(4),
     CALL_SUBTITLES_DEBUG_AUDIO_DIR: optionalString,
+    // Call notes: subtitle lines saved during a call and turned into notes when it ends.
+    CALL_NOTES_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
+    CALL_NOTES_MIN_LINES: z.coerce.number().int().positive().default(4),
+    CALL_NOTES_MAX_LINES: z.coerce.number().int().positive().default(1000),
+    CALL_NOTES_JOBS_PER_MINUTE: z.coerce.number().int().positive().default(6),
+    // Longest time a transcript is kept when notes could not be written.
+    CALL_NOTES_TRANSCRIPT_HOURS: z.coerce.number().int().positive().default(24),
     // "While you were away" digest. Shown when a user returns after DIGEST_AWAY_MINUTES.
     DIGEST_ENABLED: z
       .enum(['true', 'false'])
@@ -41,6 +51,7 @@ const envSchema = z
     AI_MEDIA_MODEL: optionalString,
     AI_TRANSCRIBE_MODEL: optionalString,
     AI_DIGEST_MODEL: optionalString,
+    AI_CALL_NOTES_MODEL: optionalString,
     AI_EMBEDDING_MODEL: z.string().default('gemini-embedding-001'),
     AI_EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1536),
     AI_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),

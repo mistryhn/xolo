@@ -14,6 +14,7 @@ import {
 } from '@xolo/protocol'
 import { env } from '../../config/env.js'
 import { getActiveCall, onCallEnded, type ActiveCall } from '../chat/socket.js'
+import { recordLine, stopNotes } from '../callnotes/recorder.js'
 import { PhraseBuffers, audioDurationMs, pcmToWav } from './audio.js'
 import { transcribePhrase } from './transcribe.js'
 
@@ -22,7 +23,8 @@ type XoloSocket = Socket<ClientToServerEvents, ServerToClientEvents> & {
   data: { userId: string }
 }
 
-// Subtitles live in memory only: nothing about them is stored once they stop.
+// Subtitles live in memory only. Lines are saved only while call notes are on
+// (see callnotes/recorder.ts).
 type SubtitleSession = {
   status: 'requested' | 'on'
   requestedBy: string
@@ -52,6 +54,15 @@ onCallEnded((call) => {
   phrases.drop((key) => key.startsWith(`${call.callId}:`))
 })
 
+// Call notes are written from subtitle lines, so they need subtitles to be on.
+export function subtitlesAreOn(callId: string) {
+  return sessions.get(callId)?.status === 'on'
+}
+
+export function subtitleLanguageFor(callId: string, userId: string) {
+  return sessions.get(callId)?.languages.get(userId)
+}
+
 function participantCall(callId: string, userId: string) {
   const call = getActiveCall(callId)
   if (!call?.accepted || (call.callerId !== userId && call.calleeId !== userId)) return undefined
@@ -78,7 +89,10 @@ function endSession(
   sessions.delete(callId)
   phrases.drop((key) => key.startsWith(`${callId}:`))
   const call = getActiveCall(callId)
-  if (call) emitState(io, call, { callId, status: 'off', changedBy, reason })
+  if (call) {
+    emitState(io, call, { callId, status: 'off', changedBy, reason })
+    stopNotes(io, call, changedBy, 'subtitles-off')
+  }
   console.info('[subtitles] stopped', { callId, reason, changedBy })
 }
 
@@ -129,6 +143,7 @@ async function handlePhrase(io: SubtitleServer, callId: string, speakerId: strin
   const targetLanguage = session.languages.get(listenerId) ?? 'English'
   // Numbered when the phrase ends, so browsers can order lines that finish out of order.
   const seq = session.seq++
+  const spokenAt = new Date()
   void saveDebugPhrase(callId, speakerId, pcm).catch((error) =>
     console.error('[subtitles] debug save failed', { callId, error }),
   )
@@ -147,6 +162,13 @@ async function handlePhrase(io: SubtitleServer, callId: string, speakerId: strin
       language: result.language || 'Unknown',
       translated: result.translated || result.text,
       targetLanguage,
+    })
+    // Saved only while call notes are on.
+    recordLine(io, call, {
+      speakerId,
+      text: result.text,
+      language: result.language || 'Unknown',
+      spokenAt,
     })
   } catch (error) {
     console.error('[subtitles] transcription failed', {

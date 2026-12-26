@@ -96,8 +96,8 @@ export function SubtitleBar({ subtitles, userId, peerName }: SubtitleProps) {
       >
         <p>
           <strong>{peerName} wants to turn on translated subtitles.</strong> What you both say will
-          be sent to AI to be transcribed and translated. Subtitles are shown only during this call
-          and are not saved.
+          be sent to AI to be transcribed and translated. Subtitles are not saved, unless one of you
+          turns on call notes, which you will both see.
         </p>
         <div className="call-subtitle-actions">
           {languagePicker}

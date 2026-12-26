@@ -453,8 +453,72 @@ button.chat-search-result:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.message-highlighted .message-bubble {
+.message-highlighted .message-bubble,
+.message-highlighted .call-notes-card {
   box-shadow: 0 0 0 2px var(--border-focus);
+}
+/* Call notes are posted by the server after a call, so they sit in the middle like a card. */
+.message.call-notes-message {
+  justify-content: center;
+}
+.call-notes-card {
+  width: min(560px, 100%);
+  padding: 12px 14px;
+  border: 1px solid var(--border-card);
+  border-top: 3px solid var(--text-accent);
+  border-radius: 6px;
+  background: var(--surface-sunken);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.call-notes-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.call-notes-kicker {
+  color: var(--text-accent);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.call-notes-header time,
+.call-notes-footer {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.call-notes-summary {
+  margin: 6px 0 0;
+  color: var(--text-strong);
+}
+.call-notes-section h4 {
+  margin: 10px 0 4px;
+  color: var(--text-heading);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.call-notes-section ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text);
+}
+.call-notes-section li {
+  margin: 2px 0;
+}
+.call-notes-tasks small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.call-notes-footer {
+  margin-top: 10px;
 }
 .call-backdrop {
   position: fixed;
@@ -641,6 +705,41 @@ button.chat-search-result:hover {
 .call-subtitle-error {
   color: var(--text-danger);
 }
+.call-badges {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+/* A red dot, like a recording light: what is said is being saved. */
+.call-badge-notes::before {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #d64545;
+  content: '';
+  vertical-align: 1px;
+}
+.call-notes-status {
+  padding: 8px 20px 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.call-notes-status p {
+  margin: 0;
+}
+.call-notes-status.on p[role='status'] {
+  color: var(--text-strong);
+}
+.call-notes-ended {
+  margin: 0;
+  padding: 0 20px 14px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
 @media (max-width: 520px) {
   .video-call-button,
   .chat-search-toggle {
@@ -677,6 +776,9 @@ button.chat-search-result:hover {
   }
   .call-subtitle-prompt {
     margin: 10px 12px 0;
+  }
+  .call-notes-status {
+    padding: 8px 12px 0;
   }
 }
 .sidebar-header {

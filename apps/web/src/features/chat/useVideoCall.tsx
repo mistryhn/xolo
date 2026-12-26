@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import { socket } from '../../lib/socket'
 import { SubtitleBar, SubtitleButton, SubtitleCaptions } from './subtitles/CallSubtitles'
 import { useSubtitles, type SubtitlesController } from './subtitles/useSubtitles'
+import { CallNotesButton, CallNotesStatus } from './callnotes/CallNotesControls'
+import { useCallNotes, type CallNotesController } from './callnotes/useCallNotes'
 
 type CallState = {
   callId: string
@@ -28,6 +30,7 @@ type CallContextValue = {
   busyMessage: string
   userId: string
   subtitles: SubtitlesController
+  notes: CallNotesController
 }
 const CallContext = createContext<CallContextValue | null>(null)
 const defaultIceServers: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }]
@@ -107,6 +110,7 @@ export function VideoCallProvider({ userId, children }: { userId: string; childr
     active: call?.status === 'active',
     stream: localStream,
   })
+  const notes = useCallNotes(call?.callId ?? null)
   const peerRef = useRef<RTCPeerConnection | null>(null)
   const connectionDropTimer = useRef<number | null>(null)
   const iceRestartAttempts = useRef(0)
@@ -568,6 +572,7 @@ export function VideoCallProvider({ userId, children }: { userId: string; childr
         busyMessage,
         userId,
         subtitles,
+        notes,
       }}
     >
       {children}
@@ -595,6 +600,7 @@ export function VideoCallOverlay() {
     videoEnabled,
     userId,
     subtitles,
+    notes,
   } = useVideoCall()
   const localVideo = useRef<HTMLVideoElement>(null)
   const remoteVideo = useRef<HTMLVideoElement>(null)
@@ -624,10 +630,20 @@ export function VideoCallOverlay() {
                         : 'Connecting…')}
             </p>
           </div>
-          {call.status === 'active' && subtitles.status === 'on' && (
-            <span className="call-badge">Subtitles on</span>
-          )}
+          <span className="call-badges">
+            {call.status === 'active' && subtitles.status === 'on' && (
+              <span className="call-badge">Subtitles on</span>
+            )}
+            {call.status === 'active' && notes.status === 'on' && (
+              <span className="call-badge call-badge-notes">Notes on</span>
+            )}
+          </span>
         </header>
+        {call.status === 'ended' && notes.recorded && (
+          <p className="call-notes-ended" role="status">
+            Call notes will appear in the chat shortly, unless the call was too short.
+          </p>
+        )}
         <div className="call-videos">
           {call.status === 'active' ? (
             remoteStream?.getVideoTracks().some((track) => track.readyState !== 'ended') ? (
@@ -658,6 +674,9 @@ export function VideoCallOverlay() {
         {call.status === 'active' && (
           <SubtitleBar subtitles={subtitles} userId={userId} peerName={call.peerName} />
         )}
+        {call.status === 'active' && (
+          <CallNotesStatus notes={notes} userId={userId} peerName={call.peerName} />
+        )}
         {call.status === 'incoming' ? (
           <div className="call-actions">
             <button className="call-decline" onClick={declineCall}>
@@ -675,6 +694,9 @@ export function VideoCallOverlay() {
                 <button onClick={toggleVideo}>{videoEnabled ? 'Camera off' : 'Camera on'}</button>
               ) : null}
               {call.status === 'active' && <SubtitleButton subtitles={subtitles} userId={userId} />}
+              {call.status === 'active' && (
+                <CallNotesButton notes={notes} subtitlesOn={subtitles.status === 'on'} />
+              )}
               <button className="call-decline" onClick={endCall}>
                 {call.status === 'outgoing' ? 'Cancel call' : 'End call'}
               </button>

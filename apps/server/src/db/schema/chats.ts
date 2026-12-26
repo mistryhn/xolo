@@ -10,7 +10,13 @@ import {
   index,
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
-import type { MediaModerationResult, MediaScanStatus, ModerationResult } from '@xolo/protocol'
+import type {
+  CallNotes,
+  MediaModerationResult,
+  MediaScanStatus,
+  MessageKind,
+  ModerationResult,
+} from '@xolo/protocol'
 import { users } from './users.js'
 
 export const chats = pgTable('chats', {
@@ -59,6 +65,9 @@ export const messages = pgTable(
       .references(() => users.id),
     clientId: uuid('client_id').notNull(),
     body: text('body').notNull(),
+    // "call_notes" messages keep a plain-text version in body for search, previews and AI.
+    kind: varchar('kind', { length: 20 }).$type<MessageKind>().notNull().default('text'),
+    callNotes: jsonb('call_notes').$type<CallNotes | null>(),
     moderation: jsonb('moderation').$type<ModerationResult | null>(),
     embedding: vector('embedding', { dimensions: 1536 }),
     embeddingModel: varchar('embedding_model', { length: 80 }),

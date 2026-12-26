@@ -6,6 +6,7 @@ import { registerChatSocket } from '../modules/chat/socket.js'
 import { registerAssistantSocket } from '../modules/ai/socket.js'
 import { registerSubtitleSocket } from '../modules/subtitles/socket.js'
 import { registerDigestSocket } from '../modules/digest/socket.js'
+import { registerCallNotesSocket } from '../modules/callnotes/socket.js'
 import { onUserConnected } from '../modules/digest/queue.js'
 import {
   markOffline,
@@ -158,6 +159,7 @@ export async function attachSockets(app: FastifyInstance) {
     registerChatSocket(io, socket as never)
     registerAssistantSocket(socket as never)
     registerSubtitleSocket(io, socket as never)
+    registerCallNotesSocket(io, socket as never)
     registerDigestSocket(socket as never)
   })
   return io

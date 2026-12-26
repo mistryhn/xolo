@@ -21,6 +21,7 @@ import type {
 } from '@xolo/protocol'
 import { supportedLanguages } from '@xolo/protocol'
 import { MediaImage } from './MediaImage'
+import { CallNotesCard } from './callnotes/CallNotesCard'
 const api = import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
 const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -872,13 +873,28 @@ export function ChatWindow({
           const previous = messages[index - 1]
           const showDay =
             !previous || !isSameDay(new Date(previous.createdAt), new Date(m.createdAt))
+          const dayDivider = showDay && (
+            <div className="message-day">
+              <span>{formatMessageDay(m.createdAt)}</span>
+            </div>
+          )
+          if (m.kind === 'call_notes' && m.callNotes)
+            return (
+              <Fragment key={m.id}>
+                {dayDivider}
+                <article
+                  id={`message-${m.id}`}
+                  className={`message call-notes-message ${
+                    highlightedMessageId === m.id ? 'message-highlighted' : ''
+                  }`}
+                >
+                  <CallNotesCard notes={m.callNotes} author={m.alias} own={own} />
+                </article>
+              </Fragment>
+            )
           return (
             <Fragment key={m.id}>
-              {showDay && (
-                <div className="message-day">
-                  <span>{formatMessageDay(m.createdAt)}</span>
-                </div>
-              )}
+              {dayDivider}
               <article
                 id={`message-${m.id}`}
                 className={`message ${own ? 'sent' : 'received'} ${

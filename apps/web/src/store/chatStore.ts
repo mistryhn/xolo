@@ -1,5 +1,11 @@
 import { create } from 'zustand'
-import type { Attachment, AttachmentStatusUpdate, ModerationResult } from '@xolo/protocol'
+import type {
+  Attachment,
+  AttachmentStatusUpdate,
+  CallNotes,
+  MessageKind,
+  ModerationResult,
+} from '@xolo/protocol'
 export type Message = {
   id: string
   chatId: string
@@ -11,6 +17,9 @@ export type Message = {
   reactions?: { emoji: string; count: number; reactedByMe: boolean }[]
   moderation?: ModerationResult | null
   attachments?: Attachment[]
+  // Missing means a normal text message.
+  kind?: MessageKind
+  callNotes?: CallNotes | null
 }
 export type ReactionUpdate = {
   messageId: string

@@ -12,6 +12,7 @@ import { startAttachmentCleanup } from './modules/media/service.js'
 import { startMediaSafety } from './modules/media/safety.js'
 import { digestRoutes } from './modules/digest/routes.js'
 import { startDigests } from './modules/digest/queue.js'
+import { startCallNotes } from './modules/callnotes/queue.js'
 import { attachSockets } from './sockets/index.js'
 import { pool } from './db/drizzle.js'
 import { connectRedis, disconnectRedis } from './redis/client.js'
@@ -57,9 +58,11 @@ await app.register(mediaRoutes, { prefix: '/api' })
 await app.register(digestRoutes, { prefix: '/api/digests' })
 const stopMediaSafety = startMediaSafety(app.io)
 const stopDigests = startDigests(app.io)
+const stopCallNotes = startCallNotes(app.io)
 app.addHook('onClose', async () => {
   await stopMediaSafety()
   await stopDigests()
+  await stopCallNotes()
   await pool.end()
   await disconnectRedis()
 })

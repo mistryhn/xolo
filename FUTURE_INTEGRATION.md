@@ -29,7 +29,8 @@ This file tracks implemented AI features, future ideas, and the recommended next
 
 ### Calls
 
-- **Live Translated Subtitles** — Show live subtitles during 1:1 video calls, translated into each viewer's chosen language. Both participants must agree; each browser captures its own microphone with an AudioWorklet, detects phrases by pauses, and streams 16 kHz PCM over Socket.IO. The server transcribes and translates each phrase in one Gemini call and sends lines to both people. Nothing is stored, subtitles stop automatically at a per-call time limit or after repeated failures, and audio is rate limited per connection. Quiet phrases are turned up before transcription, and broken `\u` escapes in Gemini's JSON are repaired.
+- **Live Translated Subtitles** — Show live subtitles during 1:1 video calls, translated into each viewer's chosen language. Both participants must agree; each browser captures its own microphone with an AudioWorklet, detects phrases by pauses, and streams 16 kHz PCM over Socket.IO. The server transcribes and translates each phrase in one Gemini call and sends lines to both people. Nothing is stored unless call notes are on, subtitles stop automatically at a per-call time limit or after repeated failures, and audio is rate limited per connection. Quiet phrases are turned up before transcription, and broken `\u` escapes in Gemini's JSON are repaired.
+- **Live Call Notes** — While subtitles are on, either person can turn on notes; both see a "Notes on" badge and either can stop them. Transcribed lines are saved only while notes are on. When the call ends, a BullMQ job writes a summary, decisions, and action items with one Gemini call and posts them into the chat as a `call_notes` message (plain-text body for search, RAG, previews, and digests; structured notes for the card). The transcript is deleted once the notes are posted and is never kept longer than `CALL_NOTES_TRANSCRIPT_HOURS`. Includes retries with a fallback card, a per-call line limit, a jobs-per-minute limiter, and recovery of calls cut off by a server restart.
 
 ### Notifications
 
@@ -44,24 +45,33 @@ This file tracks implemented AI features, future ideas, and the recommended next
 
 ## Recommended Next Feature
 
-### Live Call Notes
+### RAG Assistant Follow-Ups
 
-Extend the implemented translated subtitles by saving call transcripts and generating notes after the call.
+Extend the implemented in-chat assistant so it remembers conversations and can take actions:
 
-- Persist call sessions and transcript lines
-- Generate a summary, decisions, and action items with a BullMQ job when the call ends
-- Post notes into the chat as a `call_notes` message so semantic search and the RAG assistant can find them
-- Transcript retention and cleanup
+- Persistent assistant history in a separate database table
+- `@ai` mentions and an AI bot participant
+- Tool/function calling for search, summaries, and action items
+- Optional AI answer moderation
 
 New concepts:
 
-- Storing consented call data and a retention policy for it
-- Turning a stream of short lines into one structured document
-- New message types alongside normal chat messages
+- Storing AI conversations separately from chat messages
+- Letting the model call server functions (tool calling) and feeding results back
+- Checking AI output before it is shown
 
-This reuses the subtitle pipeline, the BullMQ pattern from media safety and the digest, and the action-item prompts.
+This builds on semantic search, the streaming assistant, and the structured call notes and digests, which are now searchable context.
 
 ## Other Level-Up Options
+
+### Call Notes Follow-Ups
+
+Found while building Live Call Notes:
+
+- **Notes without subtitles** — A transcribe-only mode with its own consent prompt, for people who want notes but not on-screen subtitles.
+- **Notes language per person** — Notes are written in the language of the person who turned them on; offer a translated copy for the other person.
+- **Edit or regenerate notes** — Let either person fix a summary or ask for a new version.
+- **Action items as reminders** — Turn call action items into reminders or a shared task list.
 
 ### Digest Follow-Ups
 
@@ -84,15 +94,6 @@ Found while testing live subtitles:
 
 Replace phrase-by-phrase subtitles with true streaming speech-to-text (Gemini Live or Google Speech-to-Text streaming) for lower latency and partial results.
 
-### RAG Assistant Follow-Ups
-
-Extend the implemented in-chat assistant with:
-
-- Persistent assistant history in a separate database table
-- `@ai` mentions and an AI bot participant
-- Tool/function calling for search, summaries, and action items
-- Optional AI answer moderation
-
 ## Lower-Novelty Ideas
 
 - **Auto Chat Titles/Topics** — Generate a short topic from recent messages. This is a standard LLM call and can be implemented later as a small enhancement.
@@ -100,8 +101,8 @@ Extend the implemented in-chat assistant with:
 
 ## Recommended Order
 
-1. Live Call Notes
-2. RAG Assistant Follow-Ups
-3. Word-by-Word Streaming Subtitles
-4. Digest Follow-Ups
+1. RAG Assistant Follow-Ups
+2. Word-by-Word Streaming Subtitles
+3. Digest Follow-Ups
+4. Call Notes Follow-Ups
 5. Auto Chat Titles/Topics

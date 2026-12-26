@@ -29,7 +29,8 @@ Xolo includes AI-powered chat assistance using Google Gemini:
 - **In-chat AI Assistant** - Ask questions about the current conversation and receive streamed answers with source citations
 - **Safety Moderation** - Detect spam, scams, toxicity, and harassment in real time; flagged messages are hidden by default
 - **Image Safety Moderation** - Scan uploaded images with Gemini multimodal moderation; pending and flagged images stay hidden
-- **Live Translated Subtitles** - Show what each person says during a video call, translated into the viewer's chosen language; both people must agree and nothing is saved
+- **Live Translated Subtitles** - Show what each person says during a video call, translated into the viewer's chosen language; both people must agree, and nothing is saved unless call notes are on
+- **Live Call Notes** - Turn on notes during a subtitled call; when the call ends, a summary, decisions, and action items are posted into the chat, where search and the AI assistant can find them
 - **Smart Notification Digest** - When you come back after being away, a "While you were away" panel summarizes what you missed, marks chats that need you, and jumps to the messages it is based on
 
 AI features require a Google Gemini API key. See [AI Configuration](#ai-configuration).
@@ -118,6 +119,7 @@ See `.env.example` for all configuration options including:
 - ICE servers for WebRTC (STUN/TURN)
 - Google Gemini API key, model, media model, transcription model, and embedding settings
 - Call subtitle settings (on/off switch, time limit per call, and concurrency)
+- Call notes settings (on/off switch, minimum and maximum lines, rate limit, and transcript retention)
 - Catch-up digest settings (on/off switch, away time, minimum messages, daily limit, rate limit, and retention)
 - Upload directory, maximum upload size, maximum image dimensions, and media safety settings
 - S3 bucket and credential settings for object storage
@@ -133,6 +135,7 @@ AI_MODEL=gemini-3.5-flash-lite
 AI_MEDIA_MODEL=
 AI_TRANSCRIBE_MODEL=
 AI_DIGEST_MODEL=
+AI_CALL_NOTES_MODEL=
 AI_EMBEDDING_MODEL=gemini-embedding-001
 AI_EMBEDDING_DIMENSIONS=1536
 AI_TIMEOUT_MS=20000
@@ -140,7 +143,7 @@ AI_TIMEOUT_MS=20000
 
 Semantic search uses `pgvector` with 1536-dimensional embeddings and an HNSW index. New messages are embedded automatically; existing messages can be embedded with the backfill script. The in-chat AI assistant retrieves relevant and recent messages, streams Gemini responses over Socket.IO, and links answers back to source messages.
 
-Set `AI_MEDIA_MODEL` to override the model used for image safety scans, `AI_TRANSCRIBE_MODEL` for call subtitles, and `AI_DIGEST_MODEL` for the catch-up digest; when empty, they fall back to `AI_MODEL`.
+Set `AI_MEDIA_MODEL` to override the model used for image safety scans, `AI_TRANSCRIBE_MODEL` for call subtitles, `AI_DIGEST_MODEL` for the catch-up digest, and `AI_CALL_NOTES_MODEL` for call notes; when empty, they fall back to `AI_MODEL`.
 
 ## Image Attachments
 
@@ -203,7 +206,7 @@ How it works:
 Privacy and limits:
 
 - Audio is only processed while both people have agreed, and only for the current call.
-- Audio, transcripts, and translations are not saved. Subtitle state lives in server memory and is cleared when subtitles stop or the call ends.
+- Audio and translations are never saved. Transcripts are saved only while call notes are on (see below). Subtitle state lives in server memory and is cleared when subtitles stop or the call ends.
 - Subtitles turn off automatically after `CALL_SUBTITLES_MAX_MINUTES` in one call, or after three phrases in a row fail to transcribe.
 - Each connection is rate limited, and at most `CALL_SUBTITLES_CONCURRENCY` phrases are sent to Gemini at once; phrases that wait too long are skipped instead of showing late.
 
@@ -225,6 +228,37 @@ Testing tips:
 - Test with two devices if you can. Two tabs on one computer share one microphone, so every sentence is subtitled twice, and Chrome's echo cancellation turns your voice down because the other tab plays it back.
 - On one computer, press **Mute** in one tab so only the other tab listens, and mute the site's sound (right-click the tab, then **Mute site**).
 - The dev server restarts when server files change, which drops calls in progress. Start a new call after a restart.
+
+## Live Call Notes
+
+While subtitles are on, either person can click **Take notes**. Both people see a **Notes on** badge with a red dot and a line saying who turned notes on, and either person can click **Stop notes** at any time. When the call ends, a **Call notes** card with a summary, decisions, and action items appears in the chat for both people.
+
+How it works:
+
+1. **Saving.** Notes are written from subtitle lines, so they need subtitles, which both people already agreed to. While notes are on, each transcribed line (speaker, original text, language, and time) is saved to `call_transcript_lines`. Lines spoken before notes were turned on, or while they were off, are not saved. Turning subtitles off pauses notes.
+2. **Trigger.** When the call ends, the server waits for lines still being saved, then queues a BullMQ job on the `call-notes` queue (one job per call, rate limited by `CALL_NOTES_JOBS_PER_MINUTE`).
+3. **Writing.** The job sends the whole transcript to Gemini in one request and asks for JSON: a short summary, decisions, and action items with an assignee and due date. Notes are written in the subtitle language of the person who turned notes on. The transcript is treated as untrusted data, and invalid decisions or tasks are dropped. Very long transcripts keep their start and end.
+4. **Posting.** The notes are saved as a message with `kind = 'call_notes'`, posted in the name of the person who turned notes on. The message body holds a plain-text version, so chat previews, semantic search, the AI assistant, and digests can use it. The structured notes are stored in `messages.call_notes` and shown as a card.
+
+Privacy and limits:
+
+- The transcript is deleted as soon as the notes are posted, or when there is too little to write notes from (fewer than `CALL_NOTES_MIN_LINES` lines). Only the notes are kept.
+- If Gemini fails, the job retries twice; after the last try a short card says the notes could not be written, and the transcript is deleted.
+- Transcripts are never kept longer than `CALL_NOTES_TRANSCRIPT_HOURS`, even if notes could not be written. An hourly job deletes old transcripts and re-queues calls that were cut off by a server restart.
+- Notes stop after `CALL_NOTES_MAX_LINES` lines in one call.
+
+Relevant environment variables:
+
+```env
+CALL_NOTES_ENABLED=true
+CALL_NOTES_MIN_LINES=4
+CALL_NOTES_MAX_LINES=1000
+CALL_NOTES_JOBS_PER_MINUTE=6
+CALL_NOTES_TRANSCRIPT_HOURS=24
+AI_CALL_NOTES_MODEL=
+```
+
+Testing tip: start a call, turn on subtitles, click **Take notes**, and say at least four sentences between you before ending the call. The notes appear in the chat a few seconds later.
 
 ## Smart Notification Digest
 

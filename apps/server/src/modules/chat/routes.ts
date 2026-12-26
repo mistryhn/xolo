@@ -224,6 +224,8 @@ export async function chatRoutes(app: FastifyInstance) {
         senderId: messages.senderId,
         clientId: messages.clientId,
         body: messages.body,
+        kind: messages.kind,
+        callNotes: messages.callNotes,
         moderation: messages.moderation,
         createdAt: messages.createdAt,
       })

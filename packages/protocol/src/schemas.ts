@@ -212,6 +212,35 @@ export const digestSettingsSchema = z.object({
 export const digestResumeSchema = z.object({
   hiddenSince: z.string().datetime({ offset: true }),
 })
+// "call_notes" messages carry structured notes written from a call's saved subtitles.
+export const messageKinds = ['text', 'call_notes'] as const
+export const callNotesStatuses = ['off', 'on'] as const
+// "subtitles-off": notes need subtitles, so they pause when subtitles stop.
+export const callNotesOffReasons = ['stopped', 'subtitles-off', 'limit', 'error'] as const
+export const callNotesInputSchema = z.object({ callId: z.string().uuid() })
+export const callNotesStateSchema = z.object({
+  callId: z.string().uuid(),
+  status: z.enum(callNotesStatuses),
+  changedBy: z.string().uuid().nullable(),
+  reason: z.enum(callNotesOffReasons).nullable(),
+})
+// "fallback" notes are posted when the AI could not write notes after several tries.
+export const callNotesSources = ['ai', 'fallback'] as const
+export const callNotesContentSchema = z.object({
+  summary: z.string().trim().min(1).max(2000),
+  decisions: z.array(z.string().trim().min(1).max(300)).max(10),
+  actionItems: z.array(actionItemSchema).max(10),
+})
+export const callNotesSchema = callNotesContentSchema.extend({
+  callId: z.string().uuid(),
+  // The person who turned notes on; the notes message is posted in their name.
+  startedBy: z.string().uuid(),
+  startedAt: z.string(),
+  endedAt: z.string(),
+  lineCount: z.number().int().nonnegative(),
+  language: z.string(),
+  source: z.enum(callNotesSources),
+})
 export type Attachment = z.infer<typeof attachmentSchema>
 export type MediaScanStatus = z.infer<typeof mediaScanStatusSchema>
 export type MediaModerationResult = z.infer<typeof mediaModerationResultSchema>
@@ -245,3 +274,11 @@ export type Digest = z.infer<typeof digestSchema>
 export type DigestSettingsInput = z.infer<typeof digestSettingsInputSchema>
 export type DigestSettings = z.infer<typeof digestSettingsSchema>
 export type DigestResumeInput = z.infer<typeof digestResumeSchema>
+export type MessageKind = (typeof messageKinds)[number]
+export type CallNotesStatus = (typeof callNotesStatuses)[number]
+export type CallNotesOffReason = (typeof callNotesOffReasons)[number]
+export type CallNotesInput = z.infer<typeof callNotesInputSchema>
+export type CallNotesState = z.infer<typeof callNotesStateSchema>
+export type CallNotesSource = (typeof callNotesSources)[number]
+export type CallNotesContent = z.infer<typeof callNotesContentSchema>
+export type CallNotes = z.infer<typeof callNotesSchema>
