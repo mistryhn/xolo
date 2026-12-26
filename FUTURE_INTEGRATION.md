@@ -31,6 +31,11 @@ This file tracks implemented AI features, future ideas, and the recommended next
 
 - **Live Translated Subtitles** — Show live subtitles during 1:1 video calls, translated into each viewer's chosen language. Both participants must agree; each browser captures its own microphone with an AudioWorklet, detects phrases by pauses, and streams 16 kHz PCM over Socket.IO. The server transcribes and translates each phrase in one Gemini call and sends lines to both people. Nothing is stored, subtitles stop automatically at a per-call time limit or after repeated failures, and audio is rate limited per connection. Quiet phrases are turned up before transcription, and broken `\u` escapes in Gemini's JSON are repaired.
 
+### Notifications
+
+- **Unread Counts** — Track a `last_read_at` per chat member. The browser reports the newest message it has shown while visible; the server only moves the read point forward and syncs unread badges to every open tab.
+- **Smart Notification Digest** — When a user returns after `DIGEST_AWAY_MINUTES` (all tabs offline, or a hidden tab becomes visible), a BullMQ job ranks the unread chats and writes a "While you were away" digest with one Gemini call. Message refs map back to real IDs so the panel can jump to them. In-app only (Socket.IO + REST). Each absence triggers once, with a daily limit, a jobs-per-minute limiter, a minimum message count, a per-user on/off switch, retention cleanup, and a plain fallback digest when AI fails. Flagged messages and images are never sent to AI.
+
 ### Safety & Moderation
 
 - **Spam/Scam Detection** — Flag phishing attempts and suspicious links or messages in real time.
@@ -38,22 +43,6 @@ This file tracks implemented AI features, future ideas, and the recommended next
 - **Flagged Message Controls** — Hide flagged messages by default and let users reveal them manually.
 
 ## Recommended Next Feature
-
-### Smart Notification Digest
-
-Summarize missed messages into a single digest.
-
-New concepts:
-
-- Background jobs and scheduling
-- Redis-backed queues
-- Message ranking and prioritization
-- Batching and rate limiting
-- Digest delivery channels
-
-This reuses the BullMQ and Redis setup from the media safety pipeline and the summarization prompts from Chat Summarization.
-
-## Other Level-Up Options
 
 ### Live Call Notes
 
@@ -63,6 +52,25 @@ Extend the implemented translated subtitles by saving call transcripts and gener
 - Generate a summary, decisions, and action items with a BullMQ job when the call ends
 - Post notes into the chat as a `call_notes` message so semantic search and the RAG assistant can find them
 - Transcript retention and cleanup
+
+New concepts:
+
+- Storing consented call data and a retention policy for it
+- Turning a stream of short lines into one structured document
+- New message types alongside normal chat messages
+
+This reuses the subtitle pipeline, the BullMQ pattern from media safety and the digest, and the action-item prompts.
+
+## Other Level-Up Options
+
+### Digest Follow-Ups
+
+Found while building the Smart Notification Digest:
+
+- **More delivery channels** — Email or web push for users who do not open the app; the digest is in-app only today.
+- **"New messages" divider** — Use `last_read_at` to show where unread messages start when a chat opens.
+- **Digest language** — Write the digest in the reader's preferred language instead of the main language of the messages.
+- **Group chats** — Only private chats are listed in the app today, so only they are included. Include group chats when the app lists them.
 
 ### Live Subtitle Follow-Ups
 
@@ -88,12 +96,12 @@ Extend the implemented in-chat assistant with:
 ## Lower-Novelty Ideas
 
 - **Auto Chat Titles/Topics** — Generate a short topic from recent messages. This is a standard LLM call and can be implemented later as a small enhancement.
-- **Important Message Prioritization** — Highlight messages that likely need a reply. This is mostly classification and ranking.
+- **Important Message Prioritization** — Highlight individual messages that likely need a reply inside the chat view. The digest already marks whole chats that need you.
 
 ## Recommended Order
 
-1. Smart Notification Digest
-2. Live Call Notes
-3. RAG Assistant Follow-Ups
-4. Word-by-Word Streaming Subtitles
+1. Live Call Notes
+2. RAG Assistant Follow-Ups
+3. Word-by-Word Streaming Subtitles
+4. Digest Follow-Ups
 5. Auto Chat Titles/Topics

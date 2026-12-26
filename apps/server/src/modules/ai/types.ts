@@ -1,4 +1,6 @@
 export type GenerateTextInput = {
+  // Defaults to AI_MODEL.
+  model?: string
   system?: string
   prompt: string
   maxOutputTokens?: number

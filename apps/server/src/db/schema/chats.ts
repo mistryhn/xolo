@@ -40,6 +40,9 @@ export const chatParticipants = pgTable(
     alias: varchar('alias', { length: 32 }).notNull(),
     joinedAt: timestamp('joined_at', { withTimezone: true }).defaultNow().notNull(),
     leftAt: timestamp('left_at', { withTimezone: true }),
+    // Everything from other people after this time is unread. Existing rows get the
+    // migration time, so old history starts as read instead of showing huge badges.
+    lastReadAt: timestamp('last_read_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [uniqueIndex('participant_once').on(t.chatId, t.userId)],
 )
@@ -64,6 +67,8 @@ export const messages = pgTable(
   },
   (t) => [
     uniqueIndex('message_client_id').on(t.senderId, t.clientId),
+    // Unread counts and digests read "messages in this chat after time X".
+    index('messages_chat_created_idx').on(t.chatId, t.createdAt),
     index('messages_embedding_hnsw_idx') //Hierarchical Navigable Small World.
       .using('hnsw', t.embedding.op('vector_cosine_ops'))
       .with({ m: 16, ef_construction: 64 }),

@@ -496,6 +496,21 @@ export function ChatWindow({
     )
   }, [])
 
+  // Opened from the digest: jump to the earliest message the summary was based on.
+  // Runs a frame later so it lands after the scroll-to-bottom for newly loaded history.
+  const focusMessageIds = useChatStore((state) => state.focusMessageIds)
+  const setFocusMessages = useChatStore((state) => state.setFocusMessages)
+  useEffect(() => {
+    if (!focusMessageIds?.length) return
+    const target = messages.find((message) => focusMessageIds.includes(message.id))
+    if (!target) return
+    const frame = window.requestAnimationFrame(() => {
+      setFocusMessages(null)
+      jumpToMessage(target.id)
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [focusMessageIds, messages, jumpToMessage, setFocusMessages])
+
   const toggleTranslation = useCallback(
     async (messageId: string, text: string) => {
       const key = `${messageId}:${targetLanguage}`

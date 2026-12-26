@@ -16,6 +16,7 @@ import { queueMessageEmbedding } from '../search/embedding.js'
 import { searchChat } from '../search/service.js'
 import { getOnlineStates } from '../presence/service.js'
 import { attachmentToDto, getAttachmentsForMessages } from '../media/service.js'
+import { getUnreadCounts } from './unread.js'
 
 export async function chatRoutes(app: FastifyInstance) {
   app.get('/contacts', { onRequest: [app.authenticate] }, async (request) => {
@@ -80,6 +81,7 @@ export async function chatRoutes(app: FastifyInstance) {
     for (const message of latestMessages) {
       if (!lastByChat.has(message.chatId)) lastByChat.set(message.chatId, message)
     }
+    const unreadCounts = await getUnreadCounts(request.user.sub, chatIds)
     return {
       data: chatRows.flatMap((chat) => {
         const other = members.find(
@@ -101,6 +103,7 @@ export async function chatRoutes(app: FastifyInstance) {
             lastMessage: lastMessage
               ? { body: lastMessage.body, createdAt: lastMessage.createdAt }
               : null,
+            unreadCount: unreadCounts.get(chat.id) ?? 0,
           },
         ]
       }),

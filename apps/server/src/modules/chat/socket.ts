@@ -2,6 +2,7 @@ import type { Server, Socket } from 'socket.io'
 import { randomUUID } from 'node:crypto'
 import { and, eq, inArray } from 'drizzle-orm'
 import {
+  chatReadSchema,
   messageSchema,
   reactionSchema,
   type ClientToServerEvents,
@@ -17,6 +18,7 @@ import { chats } from '../../db/schema/chats.js'
 import { hasTurnServer, iceServers } from '../../config/env.js'
 import { users } from '../../db/schema/users.js'
 import { attachmentToDto } from '../media/service.js'
+import { markChatRead } from './unread.js'
 type XoloSocket = Socket<ClientToServerEvents, ServerToClientEvents> & { data: { userId: string } }
 
 async function emitPresenceSnapshot(
@@ -234,6 +236,17 @@ export function registerChatSocket(
     void stopTyping(chatId, socket.data.userId).catch((error) =>
       console.error('[typing] stop failed', error),
     )
+  })
+  socket.on('chat:read', async (data, ack) => {
+    try {
+      const input = chatReadSchema.parse(data)
+      const result = await markChatRead(input.chatId, socket.data.userId, input.messageId)
+      // Every open tab of this user updates its badge, not only the one that read.
+      io.to(`user:${socket.data.userId}`).emit('chat:unread', result)
+      ack({ ok: true, unreadCount: result.unreadCount })
+    } catch (e) {
+      ack({ error: e instanceof Error ? e.message : 'Unable to mark as read' })
+    }
   })
   socket.on('chat:created', async ({ chatId }, ack) => {
     try {

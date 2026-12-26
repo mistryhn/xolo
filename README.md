@@ -10,6 +10,7 @@ Xolo is a full-stack realtime chat application with video calls, presence, typin
 - **Message Date Separators** - Messages grouped by Today/Yesterday/specific dates
 - **Video Calls** - WebRTC-powered peer-to-peer video calls with ICE/STUN/TURN support
 - **Reactions** - React to messages with emojis
+- **Unread Counts** - Per-chat unread badges and a total in the tab title, kept in sync across tabs
 - **Image Attachments** - Upload and share JPEG, PNG, and WebP images with protected media access and AI safety scanning
 - **Dark/Light Theme** - Toggle between themes
 - **Secure Auth** - JWT-based authentication with Argon2 password hashing
@@ -29,6 +30,7 @@ Xolo includes AI-powered chat assistance using Google Gemini:
 - **Safety Moderation** - Detect spam, scams, toxicity, and harassment in real time; flagged messages are hidden by default
 - **Image Safety Moderation** - Scan uploaded images with Gemini multimodal moderation; pending and flagged images stay hidden
 - **Live Translated Subtitles** - Show what each person says during a video call, translated into the viewer's chosen language; both people must agree and nothing is saved
+- **Smart Notification Digest** - When you come back after being away, a "While you were away" panel summarizes what you missed, marks chats that need you, and jumps to the messages it is based on
 
 AI features require a Google Gemini API key. See [AI Configuration](#ai-configuration).
 
@@ -116,6 +118,7 @@ See `.env.example` for all configuration options including:
 - ICE servers for WebRTC (STUN/TURN)
 - Google Gemini API key, model, media model, transcription model, and embedding settings
 - Call subtitle settings (on/off switch, time limit per call, and concurrency)
+- Catch-up digest settings (on/off switch, away time, minimum messages, daily limit, rate limit, and retention)
 - Upload directory, maximum upload size, maximum image dimensions, and media safety settings
 - S3 bucket and credential settings for object storage
 
@@ -129,6 +132,7 @@ AI_API_KEY=your-api-key
 AI_MODEL=gemini-3.5-flash-lite
 AI_MEDIA_MODEL=
 AI_TRANSCRIBE_MODEL=
+AI_DIGEST_MODEL=
 AI_EMBEDDING_MODEL=gemini-embedding-001
 AI_EMBEDDING_DIMENSIONS=1536
 AI_TIMEOUT_MS=20000
@@ -136,7 +140,7 @@ AI_TIMEOUT_MS=20000
 
 Semantic search uses `pgvector` with 1536-dimensional embeddings and an HNSW index. New messages are embedded automatically; existing messages can be embedded with the backfill script. The in-chat AI assistant retrieves relevant and recent messages, streams Gemini responses over Socket.IO, and links answers back to source messages.
 
-Set `AI_MEDIA_MODEL` to override the model used for image safety scans, and `AI_TRANSCRIBE_MODEL` to override the model used for call subtitles; when empty, both fall back to `AI_MODEL`.
+Set `AI_MEDIA_MODEL` to override the model used for image safety scans, `AI_TRANSCRIBE_MODEL` for call subtitles, and `AI_DIGEST_MODEL` for the catch-up digest; when empty, they fall back to `AI_MODEL`.
 
 ## Image Attachments
 
@@ -221,6 +225,44 @@ Testing tips:
 - Test with two devices if you can. Two tabs on one computer share one microphone, so every sentence is subtitled twice, and Chrome's echo cancellation turns your voice down because the other tab plays it back.
 - On one computer, press **Mute** in one tab so only the other tab listens, and mute the site's sound (right-click the tab, then **Mute site**).
 - The dev server restarts when server files change, which drops calls in progress. Start a new call after a restart.
+
+## Smart Notification Digest
+
+When you come back after being away, a **While you were away** panel appears at the top of the chat list. It summarizes the unread messages you missed, marks chats that need you with **Needs you**, and each **Open chat** link jumps to the messages the summary is based on. The bell next to the theme toggle turns digests on or off for your account.
+
+A digest is built when all of these are true:
+
+- You were away for at least `DIGEST_AWAY_MINUTES`: every tab was closed or offline (measured from your last-seen time), or a tab stayed open but hidden and you switched back to it.
+- At least `DIGEST_MIN_MESSAGES` new messages from other people arrived that you have not read and that no earlier digest covered.
+- You have had fewer than `DIGEST_MAX_PER_DAY` digests in the last 24 hours, and digests are turned on.
+
+How it works:
+
+1. **Read tracking.** Each chat member has a `last_read_at`. While the tab is visible, the browser reports the newest message it has shown (`chat:read`). The server only moves the read point forward and sends the new unread count to every open tab (`chat:unread`).
+2. **Trigger.** When you reconnect after a long absence, or a long-hidden tab becomes visible (`digest:resume`), the server queues a BullMQ job on the `notification-digest` queue. Each absence is handled once, so extra tabs and page reloads do not trigger again. Only one job per user can wait at a time, and the worker is rate limited by `DIGEST_JOBS_PER_MINUTE`.
+3. **Build.** The worker collects new messages in your private chats and ranks the chats by mentions of your name, urgent words, questions, message count, and how recent they are. The newest messages from the top 8 chats go to Gemini in one request. Each message gets a short ref (`M1`, `M2`) that is mapped back to the real message ID afterwards.
+4. **Delivery.** The digest is saved and pushed to your tabs (`digest:ready`). The app also asks for `GET /api/digests/latest` on load, so a digest built while you were offline still shows. Dismissing it calls `POST /api/digests/:id/read` and hides it in your other tabs.
+
+Safety and limits:
+
+- Text from messages flagged by moderation is never sent to AI (they still count as new messages). Images are never sent either; images that passed the safety scan appear only as "[sent an image]".
+- Only chats you are still in are included, and the prompt treats every message as untrusted data.
+- If Gemini fails or returns invalid JSON, a plain digest is saved instead: counts plus the latest message from each chat.
+- Digests older than `DIGEST_RETENTION_DAYS` are deleted every hour.
+
+Relevant environment variables:
+
+```env
+DIGEST_ENABLED=true
+DIGEST_AWAY_MINUTES=30
+DIGEST_MIN_MESSAGES=5
+DIGEST_MAX_PER_DAY=6
+DIGEST_JOBS_PER_MINUTE=6
+DIGEST_RETENTION_DAYS=7
+AI_DIGEST_MODEL=
+```
+
+Testing tip: set `DIGEST_AWAY_MINUTES=1` and `DIGEST_MIN_MESSAGES=1` in `.env`, close your tab (or switch to another tab) for a minute, send a few messages from another account, then come back.
 
 ## Scripts
 

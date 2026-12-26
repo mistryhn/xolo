@@ -126,6 +126,7 @@ async function geminiFetch<T>(
 
 export const geminiProvider: AiProvider = {
   async generateText({
+    model,
     system,
     prompt,
     maxOutputTokens,
@@ -133,7 +134,7 @@ export const geminiProvider: AiProvider = {
     responseFormat,
   }: GenerateTextInput) {
     const payload = await geminiFetch<GeminiGenerateResponse>(
-      `models/${encodeURIComponent(env.AI_MODEL)}:generateContent`,
+      `models/${encodeURIComponent(model ?? env.AI_MODEL)}:generateContent`,
       {
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
@@ -154,6 +155,7 @@ export const geminiProvider: AiProvider = {
   },
 
   streamText({
+    model,
     system,
     prompt,
     maxOutputTokens,
@@ -162,7 +164,7 @@ export const geminiProvider: AiProvider = {
     signal,
   }: StreamTextInput) {
     return geminiStreamText(
-      `models/${encodeURIComponent(env.AI_MODEL)}:streamGenerateContent?alt=sse`,
+      `models/${encodeURIComponent(model ?? env.AI_MODEL)}:streamGenerateContent?alt=sse`,
       {
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),

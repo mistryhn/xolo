@@ -22,7 +22,10 @@ export type ReactionUpdate = {
 export const useChatStore = create<{
   activeChatId: string | null
   messages: Message[]
+  // Messages to scroll to once the open chat has loaded them (used by the digest panel).
+  focusMessageIds: string[] | null
   setActive: (id: string | null) => void
+  setFocusMessages: (ids: string[] | null) => void
   add: (m: Message) => void
   applyReaction: (reaction: ReactionUpdate, currentUserId: string) => void
   applyModeration: (messageId: string, moderation: ModerationResult | null) => void
@@ -30,7 +33,9 @@ export const useChatStore = create<{
 }>((set) => ({
   activeChatId: null,
   messages: [],
-  setActive: (activeChatId) => set({ activeChatId, messages: [] }),
+  focusMessageIds: null,
+  setActive: (activeChatId) => set({ activeChatId, messages: [], focusMessageIds: null }),
+  setFocusMessages: (focusMessageIds) => set({ focusMessageIds }),
   add: (m) =>
     set((s) => {
       if (m.chatId !== s.activeChatId) return s

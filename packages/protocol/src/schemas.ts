@@ -171,6 +171,47 @@ export const subtitleLineSchema = z.object({
   translated: z.string().trim().min(1).max(2000),
   targetLanguage: subtitleLanguageSchema,
 })
+// The newest message the reader has seen in a chat; everything up to it counts as read.
+export const chatReadSchema = z.object({
+  chatId: z.string().uuid(),
+  messageId: z.string().uuid(),
+})
+export const digestPriorities = ['high', 'normal'] as const
+// "ai" digests come from Gemini; "fallback" digests are built from counts and snippets.
+export const digestSources = ['ai', 'fallback'] as const
+export const digestItemSchema = z.object({
+  chatId: z.string().uuid(),
+  chatName: z.string(),
+  summary: z.string(),
+  priority: z.enum(digestPriorities),
+  messageCount: z.number().int().nonnegative(),
+  // Messages the summary is based on, so the UI can jump to them.
+  messageIds: z.array(z.string().uuid()),
+  latestAt: z.string(),
+})
+export const digestSchema = z.object({
+  id: z.string().uuid(),
+  headline: z.string(),
+  items: z.array(digestItemSchema),
+  messageCount: z.number().int().nonnegative(),
+  chatCount: z.number().int().nonnegative(),
+  source: z.enum(digestSources),
+  periodStart: z.string(),
+  periodEnd: z.string(),
+  createdAt: z.string(),
+  readAt: z.string().nullable(),
+})
+export const digestSettingsInputSchema = z.object({ enabled: z.boolean() })
+export const digestSettingsSchema = z.object({
+  enabled: z.boolean(),
+  // False when the server has DIGEST_ENABLED=false.
+  available: z.boolean(),
+  awayMinutes: z.number().int().positive(),
+})
+// Sent when a tab becomes visible again after being hidden for a long time.
+export const digestResumeSchema = z.object({
+  hiddenSince: z.string().datetime({ offset: true }),
+})
 export type Attachment = z.infer<typeof attachmentSchema>
 export type MediaScanStatus = z.infer<typeof mediaScanStatusSchema>
 export type MediaModerationResult = z.infer<typeof mediaModerationResultSchema>
@@ -196,3 +237,11 @@ export type SubtitleConsentInput = z.infer<typeof subtitleConsentSchema>
 export type SubtitleState = z.infer<typeof subtitleStateSchema>
 export type SubtitleLine = z.infer<typeof subtitleLineSchema>
 export type SubtitleTranscription = z.infer<typeof subtitleTranscriptionSchema>
+export type ChatReadInput = z.infer<typeof chatReadSchema>
+export type DigestPriority = (typeof digestPriorities)[number]
+export type DigestSource = (typeof digestSources)[number]
+export type DigestItem = z.infer<typeof digestItemSchema>
+export type Digest = z.infer<typeof digestSchema>
+export type DigestSettingsInput = z.infer<typeof digestSettingsInputSchema>
+export type DigestSettings = z.infer<typeof digestSettingsSchema>
+export type DigestResumeInput = z.infer<typeof digestResumeSchema>

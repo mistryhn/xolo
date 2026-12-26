@@ -3,6 +3,9 @@ import type {
   AssistantSource,
   Attachment,
   AttachmentStatusUpdate,
+  ChatReadInput,
+  Digest,
+  DigestResumeInput,
   ModerationResult,
   SubtitleConsentInput,
   SubtitleLanguageInput,
@@ -65,6 +68,10 @@ export type ServerToClientEvents = {
   'attachment:status': (data: AttachmentStatusUpdate) => void
   'chat:participant': (data: { chatId: string; alias: string; action: 'joined' | 'left' }) => void
   'chat:available': () => void
+  // Sent to every tab of the reader so badges stay in sync.
+  'chat:unread': (data: { chatId: string; unreadCount: number; lastReadAt: string }) => void
+  'digest:ready': (data: Digest) => void
+  'digest:read': (data: { digestId: string }) => void
   'ai:start': (data: { requestId: string; chatId: string; sources: AssistantSource[] }) => void
   'ai:chunk': (data: { requestId: string; text: string }) => void
   'ai:done': (data: { requestId: string; answer: string; sources: AssistantSource[] }) => void
@@ -115,6 +122,11 @@ export type ClientToServerEvents = {
     ack: (result: { alias: string } | { error: string }) => void,
   ) => void
   'chat:leave': (data: { chatId: string }) => void
+  'chat:read': (
+    data: ChatReadInput,
+    ack: (result: { ok: true; unreadCount: number } | { error: string }) => void,
+  ) => void
+  'digest:resume': (data: DigestResumeInput) => void
   'chat:created': (
     data: { chatId: string },
     ack: (result: { ok: true } | { error: string }) => void,

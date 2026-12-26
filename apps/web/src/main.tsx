@@ -10,6 +10,9 @@ import type { AttachmentStatusUpdate, PresenceState } from '@xolo/protocol'
 import { ThemeProvider } from './theme/ThemeProvider'
 import { ThemeToggle } from './theme/ThemeToggle'
 import { VideoCallOverlay, VideoCallProvider } from './features/chat/useVideoCall'
+import { useReadTracking } from './features/chat/useReadTracking'
+import { DigestPanel } from './features/digest/DigestPanel'
+import { useDigest } from './features/digest/useDigest'
 import './styles.css'
 
 const api = import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
@@ -21,6 +24,7 @@ type Conversation = {
   createdAt: string
   otherUser: Person & { presence: PresenceState }
   lastMessage: { body: string; createdAt: string } | null
+  unreadCount: number
 }
 
 function App() {
@@ -46,9 +50,22 @@ function App() {
     applyReaction,
     applyModeration,
     applyAttachmentStatus,
+    setFocusMessages,
   } = useChatStore()
   const { setPresence, setTyping } = usePresenceStore()
   const flushingQueue = useRef(false)
+  useReadTracking()
+  const {
+    digest,
+    settings: digestSettings,
+    dismiss: dismissDigest,
+    setEnabled: setDigestEnabled,
+  } = useDigest(session?.token ?? null)
+  const totalUnread = chats.reduce((sum, chat) => sum + chat.unreadCount, 0)
+
+  useEffect(() => {
+    document.title = totalUnread ? `(${totalUnread > 99 ? '99+' : totalUnread}) Xolo` : 'Xolo'
+  }, [totalUnread])
 
   const flushMessageQueue = useCallback(
     async (token: string) => {
@@ -119,11 +136,20 @@ function App() {
     connectSocket(session.token)
     const receiveMessage = (message: Message) => {
       add(message)
+      // A message counts as unread unless its chat is open in a visible tab.
+      const unseen =
+        message.senderId !== session.user.id &&
+        (message.chatId !== useChatStore.getState().activeChatId ||
+          document.visibilityState !== 'visible')
       setChats((items) =>
         items
           .map((chat) =>
             chat.id === message.chatId
-              ? { ...chat, lastMessage: { body: message.body, createdAt: message.createdAt } }
+              ? {
+                  ...chat,
+                  lastMessage: { body: message.body, createdAt: message.createdAt },
+                  unreadCount: unseen ? chat.unreadCount + 1 : chat.unreadCount,
+                }
               : chat,
           )
           .sort((a, b) => {
@@ -134,6 +160,12 @@ function App() {
       )
     }
     const onChatAvailable = () => void refreshChats(session.token)
+    const receiveUnread = (data: { chatId: string; unreadCount: number }) =>
+      setChats((items) =>
+        items.map((chat) =>
+          chat.id === data.chatId ? { ...chat, unreadCount: data.unreadCount } : chat,
+        ),
+      )
     const receiveReaction = (reaction: Parameters<typeof applyReaction>[0]) =>
       applyReaction(reaction, session.user.id)
     const receiveModeration = (data: { messageId: string; moderation: Message['moderation'] }) =>
@@ -161,6 +193,7 @@ function App() {
     socket.on('chat:moderation', receiveModeration)
     socket.on('attachment:status', receiveAttachmentStatus)
     socket.on('chat:available', onChatAvailable)
+    socket.on('chat:unread', receiveUnread)
     socket.on('presence:update', receivePresence)
     socket.on('typing:update', receiveTyping)
     socket.on('connect', onConnect)
@@ -179,6 +212,7 @@ function App() {
       socket.off('chat:moderation', receiveModeration)
       socket.off('attachment:status', receiveAttachmentStatus)
       socket.off('chat:available', onChatAvailable)
+      socket.off('chat:unread', receiveUnread)
       socket.off('presence:update', receivePresence)
       socket.off('typing:update', receiveTyping)
       socket.off('connect', onConnect)
@@ -245,6 +279,10 @@ function App() {
     setError('')
     setActive(conversation)
     setActiveChat(conversation.id)
+    // Clear the badge right away; the server confirms with chat:unread once history loads.
+    setChats((items) =>
+      items.map((chat) => (chat.id === conversation.id ? { ...chat, unreadCount: 0 } : chat)),
+    )
     setPresence(conversation.otherUser.id, conversation.otherUser.presence)
     setLoadingChatId(conversation.id)
     void (async () => {
@@ -267,6 +305,14 @@ function App() {
     socket.emit('chat:join', { chatId: conversation.id }, (result) => {
       if ('error' in result) setError(`Live updates unavailable: ${result.error}`)
     })
+  }
+
+  function openChatFromDigest(chatId: string, messageIds: string[]) {
+    const conversation = chats.find((chat) => chat.id === chatId)
+    if (!conversation) return setError('This chat is no longer available.')
+    void openChat(conversation)
+    // Set after openChat, because opening a chat clears any earlier focus.
+    setFocusMessages(messageIds)
   }
 
   async function startChat(person: Person) {
@@ -295,6 +341,7 @@ function App() {
           },
         },
         lastMessage: null,
+        unreadCount: 0,
       }
       setSearch('')
       setContacts([])
@@ -408,6 +455,26 @@ function App() {
                 </div>
                 <div className="account-tools">
                   <ThemeToggle />
+                  {digestSettings?.available && (
+                    <button
+                      className="theme-toggle digest-toggle"
+                      type="button"
+                      aria-pressed={digestSettings.enabled}
+                      aria-label={`Turn ${digestSettings.enabled ? 'off' : 'on'} the catch-up digest`}
+                      title={
+                        digestSettings.enabled
+                          ? 'Catch-up digest is on: you get a summary when you come back'
+                          : 'Catch-up digest is off'
+                      }
+                      onClick={() =>
+                        void setDigestEnabled(!digestSettings.enabled).catch(() =>
+                          setError('Could not update the digest setting'),
+                        )
+                      }
+                    >
+                      {digestSettings.enabled ? '🔔' : '🔕'}
+                    </button>
+                  )}
                   <span>{session.user.name}</span>
                   <button
                     className="text-button"
@@ -453,6 +520,13 @@ function App() {
                 </div>
               ) : (
                 <div className="list-content">
+                  {digest && (
+                    <DigestPanel
+                      digest={digest}
+                      onOpenChat={openChatFromDigest}
+                      onDismiss={() => void dismissDigest()}
+                    />
+                  )}
                   <h2>Chats</h2>
                   {loadingChats && <p className="empty-note">Loading chats...</p>}
                   {!loadingChats && chats.length === 0 && (
@@ -462,7 +536,9 @@ function App() {
                   )}
                   {chats.map((chat) => (
                     <button
-                      className={`list-row ${activeChatId === chat.id ? 'selected' : ''}`}
+                      className={`list-row ${activeChatId === chat.id ? 'selected' : ''} ${
+                        chat.unreadCount ? 'unread' : ''
+                      }`}
                       key={chat.id}
                       onClick={() => void openChat(chat)}
                     >
@@ -476,14 +552,24 @@ function App() {
                             (chat.lastMessage ? 'Image' : 'Start a conversation')}
                         </small>
                       </span>
-                      {chat.lastMessage && (
-                        <time>
-                          {new Date(chat.lastMessage.createdAt).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </time>
-                      )}
+                      <span className="row-meta">
+                        {chat.lastMessage && (
+                          <time>
+                            {new Date(chat.lastMessage.createdAt).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </time>
+                        )}
+                        {chat.unreadCount > 0 && (
+                          <span
+                            className="unread-badge"
+                            aria-label={`${chat.unreadCount} unread messages`}
+                          >
+                            {chat.unreadCount > 99 ? '99+' : chat.unreadCount}
+                          </span>
+                        )}
+                      </span>
                     </button>
                   ))}
                 </div>

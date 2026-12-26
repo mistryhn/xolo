@@ -5,6 +5,8 @@ import type { ClientToServerEvents, ServerToClientEvents } from '@xolo/protocol'
 import { registerChatSocket } from '../modules/chat/socket.js'
 import { registerAssistantSocket } from '../modules/ai/socket.js'
 import { registerSubtitleSocket } from '../modules/subtitles/socket.js'
+import { registerDigestSocket } from '../modules/digest/socket.js'
+import { onUserConnected } from '../modules/digest/queue.js'
 import {
   markOffline,
   markOnline,
@@ -39,6 +41,10 @@ export async function attachSockets(app: FastifyInstance) {
   io.on('connection', (socket) => {
     const userId = socket.data.userId
     socket.join(`user:${userId}`)
+    // Queues a "While you were away" digest if this is the first visit after a long absence.
+    void onUserConnected(userId).catch((error) =>
+      console.error('[digest] return check failed', error),
+    )
     void (async () => {
       const { redis } = await import('../redis/client.js')
       const key = `presence:sockets:${userId}`
@@ -152,6 +158,7 @@ export async function attachSockets(app: FastifyInstance) {
     registerChatSocket(io, socket as never)
     registerAssistantSocket(socket as never)
     registerSubtitleSocket(io, socket as never)
+    registerDigestSocket(socket as never)
   })
   return io
 }
