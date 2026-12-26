@@ -5,3 +5,4 @@ dist
 apps/server/drizzle
 
 uploads/
+subtitle-debug/

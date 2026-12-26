@@ -474,25 +474,43 @@ button.chat-search-result:hover {
   box-shadow: 0 24px 80px #0008;
 }
 .call-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   padding: 16px 20px 10px;
   color: var(--text-strong);
+}
+.call-badge {
+  flex: none;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  color: var(--text-accent);
+  font-size: 12px;
+  font-weight: 600;
 }
 .call-heading p {
   margin: 4px 0 0;
   color: var(--text-muted);
 }
+/* The box sets the size; videos are fitted inside it so a 4:3 camera can never spill over the
+   subtitle bar and call buttons below. The height cap keeps the whole call window on screen. */
 .call-videos {
   position: relative;
   display: grid;
   min-height: 300px;
+  max-height: min(65vh, 620px);
   aspect-ratio: 16 / 9;
   place-items: center;
+  overflow: hidden;
   background: #08090c;
 }
 .remote-video {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  max-height: min(65vh, 620px);
   object-fit: contain;
 }
 .remote-placeholder {
@@ -512,6 +530,7 @@ button.chat-search-result:hover {
 }
 .call-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
   padding: 15px;
@@ -534,6 +553,94 @@ button.chat-search-result:hover {
   background: #c23838;
   color: white;
 }
+.call-actions button:disabled,
+.call-subtitles button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+/* Subtitles sit over the video, left of the local preview so they never cover it. */
+.call-captions {
+  position: absolute;
+  right: calc(min(24%, 180px) + 32px);
+  bottom: 16px;
+  left: 16px;
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  pointer-events: none;
+}
+.call-caption {
+  max-width: 100%;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #000000c7;
+  color: #fff;
+  font-size: 16px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.call-caption strong {
+  margin-right: 6px;
+  color: #9fd0ff;
+  font-weight: 600;
+}
+.call-caption small {
+  display: block;
+  margin-top: 2px;
+  color: #d7dbe2;
+  font-size: 12px;
+}
+.call-subtitles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 12px 20px 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.call-subtitles p {
+  margin: 0;
+}
+.call-subtitle-language {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.call-subtitle-prompt {
+  display: grid;
+  margin: 12px 20px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border-focus);
+  border-radius: 10px;
+  background: var(--surface-hover);
+  color: var(--text-strong);
+  line-height: 1.45;
+}
+.call-subtitle-actions,
+.call-subtitle-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.call-subtitles button {
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-muted);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.call-subtitles .call-accept {
+  border-color: #16864a;
+  background: #16864a;
+  color: white;
+}
+.call-subtitle-error {
+  color: var(--text-danger);
+}
 @media (max-width: 520px) {
   .video-call-button,
   .chat-search-toggle {
@@ -552,6 +659,24 @@ button.chat-search-result:hover {
   }
   .call-actions button {
     padding: 9px 10px;
+  }
+  .call-captions {
+    right: calc(24% + 20px);
+    bottom: 10px;
+    left: 10px;
+  }
+  .call-caption {
+    font-size: 14px;
+  }
+  /* The video is small on phones, so only the newest line is shown. */
+  .call-caption:not(:last-child) {
+    display: none;
+  }
+  .call-subtitles {
+    padding: 10px 12px 0;
+  }
+  .call-subtitle-prompt {
+    margin: 10px 12px 0;
   }
 }
 .sidebar-header {

@@ -4,6 +4,7 @@ import { createAdapter } from '@socket.io/redis-adapter'
 import type { ClientToServerEvents, ServerToClientEvents } from '@xolo/protocol'
 import { registerChatSocket } from '../modules/chat/socket.js'
 import { registerAssistantSocket } from '../modules/ai/socket.js'
+import { registerSubtitleSocket } from '../modules/subtitles/socket.js'
 import {
   markOffline,
   markOnline,
@@ -150,6 +151,7 @@ export async function attachSockets(app: FastifyInstance) {
     })
     registerChatSocket(io, socket as never)
     registerAssistantSocket(socket as never)
+    registerSubtitleSocket(io, socket as never)
   })
   return io
 }

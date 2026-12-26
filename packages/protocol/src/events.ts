@@ -4,6 +4,10 @@ import type {
   Attachment,
   AttachmentStatusUpdate,
   ModerationResult,
+  SubtitleConsentInput,
+  SubtitleLanguageInput,
+  SubtitleLine,
+  SubtitleState,
 } from './schemas.js'
 
 export type PresenceState = { online: boolean; lastSeenAt: string | null }
@@ -34,6 +38,8 @@ export type ServerToClientEvents = {
       usernameFragment?: string | null
     }
   }) => void
+  'subtitles:state': (data: SubtitleState) => void
+  'subtitles:line': (data: SubtitleLine) => void
   'chat:message': (data: {
     id: string
     chatId: string
@@ -92,6 +98,18 @@ export type ClientToServerEvents = {
       usernameFragment?: string | null
     }
   }) => void
+  'subtitles:request': (
+    data: SubtitleLanguageInput,
+    ack: (result: { ok: true } | { error: string }) => void,
+  ) => void
+  'subtitles:consent': (
+    data: SubtitleConsentInput,
+    ack: (result: { ok: true } | { error: string }) => void,
+  ) => void
+  'subtitles:language': (data: SubtitleLanguageInput) => void
+  'subtitles:audio': (data: { callId: string; chunk: ArrayBuffer | Uint8Array }) => void
+  'subtitles:flush': (data: { callId: string }) => void
+  'subtitles:stop': (data: { callId: string }) => void
   'chat:join': (
     data: { chatId: string },
     ack: (result: { alias: string } | { error: string }) => void,

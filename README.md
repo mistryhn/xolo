@@ -28,6 +28,7 @@ Xolo includes AI-powered chat assistance using Google Gemini:
 - **In-chat AI Assistant** - Ask questions about the current conversation and receive streamed answers with source citations
 - **Safety Moderation** - Detect spam, scams, toxicity, and harassment in real time; flagged messages are hidden by default
 - **Image Safety Moderation** - Scan uploaded images with Gemini multimodal moderation; pending and flagged images stay hidden
+- **Live Translated Subtitles** - Show what each person says during a video call, translated into the viewer's chosen language; both people must agree and nothing is saved
 
 AI features require a Google Gemini API key. See [AI Configuration](#ai-configuration).
 
@@ -113,7 +114,8 @@ See `.env.example` for all configuration options including:
 - JWT secret
 - Web origin
 - ICE servers for WebRTC (STUN/TURN)
-- Google Gemini API key, model, media model, and embedding settings
+- Google Gemini API key, model, media model, transcription model, and embedding settings
+- Call subtitle settings (on/off switch, time limit per call, and concurrency)
 - Upload directory, maximum upload size, maximum image dimensions, and media safety settings
 - S3 bucket and credential settings for object storage
 
@@ -126,6 +128,7 @@ AI_PROVIDER=gemini
 AI_API_KEY=your-api-key
 AI_MODEL=gemini-3.5-flash-lite
 AI_MEDIA_MODEL=
+AI_TRANSCRIBE_MODEL=
 AI_EMBEDDING_MODEL=gemini-embedding-001
 AI_EMBEDDING_DIMENSIONS=1536
 AI_TIMEOUT_MS=20000
@@ -133,7 +136,7 @@ AI_TIMEOUT_MS=20000
 
 Semantic search uses `pgvector` with 1536-dimensional embeddings and an HNSW index. New messages are embedded automatically; existing messages can be embedded with the backfill script. The in-chat AI assistant retrieves relevant and recent messages, streams Gemini responses over Socket.IO, and links answers back to source messages.
 
-Set `AI_MEDIA_MODEL` to override the model used for image safety scans; when empty it falls back to `AI_MODEL`.
+Set `AI_MEDIA_MODEL` to override the model used for image safety scans, and `AI_TRANSCRIBE_MODEL` to override the model used for call subtitles; when empty, both fall back to `AI_MODEL`.
 
 ## Image Attachments
 
@@ -181,6 +184,35 @@ Chrome DevTools → Network → Throttling to test:
 - Slow 3G / Fast 3G
 - Offline mode (messages queue and send on reconnect)
 - Connection drops mid-call
+
+## Live Call Subtitles
+
+During a connected video call, either person can click **Subtitles**. The other person sees a request explaining that what they both say will be sent to AI, and can allow or decline it; unanswered requests expire after 30 seconds. Each person picks the language they want to read, so one person can speak Hindi while the other reads English.
+
+How it works:
+
+1. Each browser captures only its own microphone with an AudioWorklet, converting it to 16 kHz mono 16-bit PCM in 100 ms frames.
+2. A small voice detector in the browser sends only phrases of speech (with a short lead-in) and skips silence, so quiet periods cost nothing.
+3. The server collects each phrase (0.4–10 seconds), wraps it as WAV, and asks Gemini to transcribe it and translate it into the listener's language in one call.
+4. The line is sent to both people over Socket.IO. Speakers see their own words; listeners see the translation with the original underneath.
+
+Privacy and limits:
+
+- Audio is only processed while both people have agreed, and only for the current call.
+- Audio, transcripts, and translations are not saved. Subtitle state lives in server memory and is cleared when subtitles stop or the call ends.
+- Subtitles turn off automatically after `CALL_SUBTITLES_MAX_MINUTES` in one call, or after three phrases in a row fail to transcribe.
+- Each connection is rate limited, and at most `CALL_SUBTITLES_CONCURRENCY` phrases are sent to Gemini at once; phrases that wait too long are skipped instead of showing late.
+
+Relevant environment variables:
+
+```env
+CALL_SUBTITLES_ENABLED=true
+CALL_SUBTITLES_MAX_MINUTES=60
+CALL_SUBTITLES_CONCURRENCY=4
+AI_TRANSCRIBE_MODEL=
+```
+
+For development only, set `CALL_SUBTITLES_DEBUG_AUDIO_DIR=./subtitle-debug` to save each phrase the server receives as a WAV file so you can listen to the audio quality. Leave it unset everywhere else, since it writes call audio to disk.
 
 ## Scripts
 

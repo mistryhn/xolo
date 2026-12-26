@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { supportedLanguages } from './constants.js'
 
 export const emailSchema = z.string().email().max(254)
 export const passwordSchema = z.string().min(8).max(128)
@@ -131,6 +132,45 @@ export const assistantSourceSchema = z.object({
   createdAt: z.string(),
   similarity: z.number().min(0).max(1).default(0),
 })
+export const subtitleStatuses = ['off', 'requested', 'on'] as const
+export const subtitleOffReasons = ['declined', 'timeout', 'stopped', 'limit', 'error'] as const
+export const subtitleLanguageSchema = z.enum(supportedLanguages)
+export const subtitleLanguageInputSchema = z.object({
+  callId: z.string().uuid(),
+  language: subtitleLanguageSchema,
+})
+export const subtitleConsentSchema = z
+  .object({
+    callId: z.string().uuid(),
+    allow: z.boolean(),
+    language: subtitleLanguageSchema.optional(),
+  })
+  .refine((value) => !value.allow || value.language, {
+    message: 'Choose a subtitle language',
+    path: ['language'],
+  })
+export const subtitleCallSchema = z.object({ callId: z.string().uuid() })
+export const subtitleStateSchema = z.object({
+  callId: z.string().uuid(),
+  status: z.enum(subtitleStatuses),
+  changedBy: z.string().uuid().nullable(),
+  reason: z.enum(subtitleOffReasons).nullable(),
+})
+// What Gemini returns for one spoken phrase; empty text means no clear speech.
+export const subtitleTranscriptionSchema = z.object({
+  text: z.string().trim().max(1000).default(''),
+  language: z.string().trim().max(40).default(''),
+  translated: z.string().trim().max(2000).default(''),
+})
+export const subtitleLineSchema = z.object({
+  callId: z.string().uuid(),
+  seq: z.number().int().nonnegative(),
+  speakerId: z.string().uuid(),
+  text: z.string().trim().min(1).max(1000),
+  language: z.string().trim().min(1).max(40),
+  translated: z.string().trim().min(1).max(2000),
+  targetLanguage: subtitleLanguageSchema,
+})
 export type Attachment = z.infer<typeof attachmentSchema>
 export type MediaScanStatus = z.infer<typeof mediaScanStatusSchema>
 export type MediaModerationResult = z.infer<typeof mediaModerationResultSchema>
@@ -149,3 +189,10 @@ export type SearchInput = z.infer<typeof searchSchema>
 export type SearchResult = z.infer<typeof searchResultSchema>
 export type AssistantAskInput = z.infer<typeof assistantAskSchema>
 export type AssistantSource = z.infer<typeof assistantSourceSchema>
+export type SubtitleStatus = (typeof subtitleStatuses)[number]
+export type SubtitleOffReason = (typeof subtitleOffReasons)[number]
+export type SubtitleLanguageInput = z.infer<typeof subtitleLanguageInputSchema>
+export type SubtitleConsentInput = z.infer<typeof subtitleConsentSchema>
+export type SubtitleState = z.infer<typeof subtitleStateSchema>
+export type SubtitleLine = z.infer<typeof subtitleLineSchema>
+export type SubtitleTranscription = z.infer<typeof subtitleTranscriptionSchema>

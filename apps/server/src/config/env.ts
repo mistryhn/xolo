@@ -18,10 +18,18 @@ const envSchema = z
     SERVER_PORT: z.coerce.number().int().positive().default(3000),
     WEB_ORIGIN: z.string().url().default('http://localhost:5173'),
     ICE_SERVERS: z.string().default('[{"urls":"stun:stun.l.google.com:19302"}]'),
+    CALL_SUBTITLES_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((value) => value === 'true'),
+    CALL_SUBTITLES_MAX_MINUTES: z.coerce.number().int().positive().default(60),
+    CALL_SUBTITLES_CONCURRENCY: z.coerce.number().int().positive().default(4),
+    CALL_SUBTITLES_DEBUG_AUDIO_DIR: optionalString,
     AI_PROVIDER: z.enum(['gemini']).default('gemini'),
     AI_API_KEY: z.string().min(1),
     AI_MODEL: z.string().default('gemini-3.5-flash-lite'),
     AI_MEDIA_MODEL: optionalString,
+    AI_TRANSCRIBE_MODEL: optionalString,
     AI_EMBEDDING_MODEL: z.string().default('gemini-embedding-001'),
     AI_EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1536),
     AI_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),

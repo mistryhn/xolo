@@ -27,6 +27,10 @@ This file tracks implemented AI features, future ideas, and the recommended next
 - **Image Attachments** — Upload and share JPEG, PNG, and WebP images with protected participant-only delivery.
 - **Media Safety Detection** — Scan uploaded images asynchronously with Gemini multimodal moderation using BullMQ/Redis. Images start `pending`, then become `safe`, `flagged`, or `failed`; only `safe` bytes are served, status updates stream over Socket.IO, failed scans retry with exponential backoff, and the backend recovers pending scans on startup and periodically. Use `pnpm --filter @xolo/server media:scan-backfill` to enqueue legacy `pending`/`failed` rows.
 
+### Calls
+
+- **Live Translated Subtitles** — Show live subtitles during 1:1 video calls, translated into each viewer's chosen language. Both participants must agree; each browser captures its own microphone with an AudioWorklet, detects phrases by pauses, and streams 16 kHz PCM over Socket.IO. The server transcribes and translates each phrase in one Gemini call and sends lines to both people. Nothing is stored, subtitles stop automatically at a per-call time limit or after repeated failures, and audio is rate limited per connection.
+
 ### Safety & Moderation
 
 - **Spam/Scam Detection** — Flag phishing attempts and suspicious links or messages in real time.
@@ -34,23 +38,6 @@ This file tracks implemented AI features, future ideas, and the recommended next
 - **Flagged Message Controls** — Hide flagged messages by default and let users reveal them manually.
 
 ## Recommended Next Feature
-
-### Real-time Captions and Live Call Notes
-
-Transcribe WebRTC calls and generate notes or action items.
-
-New concepts to learn:
-
-- Audio capture with WebRTC and AudioWorklet
-- Audio chunking and streaming
-- Speech-to-text streaming
-- Low-latency caption rendering
-- Speaker diarization
-- Call summary generation
-
-This is the most advanced option and should follow the completed image attachments and media safety pipeline.
-
-## Other Level-Up Options
 
 ### Smart Notification Digest
 
@@ -64,7 +51,22 @@ New concepts:
 - Batching and rate limiting
 - Digest delivery channels
 
-This is valuable but introduces less new AI learning than multimodal processing.
+This reuses the BullMQ and Redis setup from the media safety pipeline and the summarization prompts from Chat Summarization.
+
+## Other Level-Up Options
+
+### Live Call Notes
+
+Extend the implemented translated subtitles by saving call transcripts and generating notes after the call.
+
+- Persist call sessions and transcript lines
+- Generate a summary, decisions, and action items with a BullMQ job when the call ends
+- Post notes into the chat as a `call_notes` message so semantic search and the RAG assistant can find them
+- Transcript retention and cleanup
+
+### Word-by-Word Streaming Subtitles
+
+Replace phrase-by-phrase subtitles with true streaming speech-to-text (Gemini Live or Google Speech-to-Text streaming) for lower latency and partial results.
 
 ### RAG Assistant Follow-Ups
 
@@ -82,7 +84,8 @@ Extend the implemented in-chat assistant with:
 
 ## Recommended Order
 
-1. Real-time Captions and Live Call Notes
-2. Smart Notification Digest
+1. Smart Notification Digest
+2. Live Call Notes
 3. RAG Assistant Follow-Ups
-4. Auto Chat Titles/Topics
+4. Word-by-Word Streaming Subtitles
+5. Auto Chat Titles/Topics

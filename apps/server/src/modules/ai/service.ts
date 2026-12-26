@@ -17,17 +17,36 @@ function httpError(statusCode: number, message: string) {
   return Object.assign(new Error(message), { statusCode })
 }
 
-function parseJson(text: string): unknown {
+// Gemini sometimes writes a broken \u escape (fewer than 4 hex digits) right before non-Latin
+// text, e.g. "\u090आगे". Dropping the broken escape keeps the real text and makes the JSON valid.
+// Escaped backslashes ("\\u...") are left alone.
+function dropBrokenUnicodeEscapes(text: string) {
+  return text.replace(/(?<!\\)((?:\\\\)*)\\u(?![0-9a-fA-F]{4})[0-9a-fA-F]{0,3}/g, '$1')
+}
+
+function tryParseJson(text: string): { ok: true; value: unknown } | { ok: false } {
+  try {
+    return { ok: true, value: JSON.parse(text) }
+  } catch {
+    const start = text.indexOf('{')
+    const end = text.lastIndexOf('}')
+    if (start < 0 || end <= start) return { ok: false }
+    try {
+      return { ok: true, value: JSON.parse(text.slice(start, end + 1)) }
+    } catch {
+      return { ok: false }
+    }
+  }
+}
+
+export function parseJson(text: string): unknown {
   const trimmed = text.trim()
   const unfenced = trimmed.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
-  try {
-    return JSON.parse(unfenced)
-  } catch {
-    const start = unfenced.indexOf('{')
-    const end = unfenced.lastIndexOf('}')
-    if (start >= 0 && end > start) return JSON.parse(unfenced.slice(start, end + 1))
-    throw httpError(502, 'AI returned an invalid response')
-  }
+  const parsed = tryParseJson(unfenced)
+  if (parsed.ok) return parsed.value
+  const repaired = tryParseJson(dropBrokenUnicodeEscapes(unfenced))
+  if (repaired.ok) return repaired.value
+  throw httpError(502, 'AI returned an invalid response')
 }
 
 async function assertParticipant(chatId: string, userId: string) {

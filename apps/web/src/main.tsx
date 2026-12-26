@@ -368,7 +368,7 @@ function App() {
     )
 
   return (
-    <VideoCallProvider>
+    <VideoCallProvider userId={session.user.id}>
       <main className="app-shell">
         {(connectionState === 'connecting' || connectionState === 'offline') && (
           <div className="connection-banner" role="status">

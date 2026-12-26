@@ -13,9 +13,17 @@ export type ModerateImageInput = {
   data: Buffer
 }
 
+export type TranscribeAudioInput = {
+  mimeType: string
+  data: Buffer
+  targetLanguage: string
+  timeoutMs?: number
+}
+
 export interface AiProvider {
   generateText(input: GenerateTextInput): Promise<string>
   streamText(input: StreamTextInput): AsyncIterable<string>
   embed(texts: string[]): Promise<number[][]>
   moderateImage(input: ModerateImageInput): Promise<string>
+  transcribeAndTranslate(input: TranscribeAudioInput): Promise<string>
 }

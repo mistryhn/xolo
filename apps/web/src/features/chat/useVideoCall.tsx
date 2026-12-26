@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { socket } from '../../lib/socket'
+import { SubtitleBar, SubtitleButton, SubtitleCaptions } from './subtitles/CallSubtitles'
+import { useSubtitles, type SubtitlesController } from './subtitles/useSubtitles'
 
 type CallState = {
   callId: string
@@ -24,6 +26,8 @@ type CallContextValue = {
   audioEnabled: boolean
   videoEnabled: boolean
   busyMessage: string
+  userId: string
+  subtitles: SubtitlesController
 }
 const CallContext = createContext<CallContextValue | null>(null)
 const defaultIceServers: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }]
@@ -91,13 +95,18 @@ async function acquireCallMedia(callId: string) {
   }
 }
 
-export function VideoCallProvider({ children }: { children: ReactNode }) {
+export function VideoCallProvider({ userId, children }: { userId: string; children: ReactNode }) {
   const [call, setCall] = useState<CallState | null>(null)
   const [localStream, setLocalStream] = useState<MediaStream | null>(null)
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null)
   const [audioEnabled, setAudioEnabled] = useState(true)
   const [videoEnabled, setVideoEnabled] = useState(true)
   const [busyMessage, setBusyMessage] = useState('')
+  const subtitles = useSubtitles({
+    callId: call?.callId ?? null,
+    active: call?.status === 'active',
+    stream: localStream,
+  })
   const peerRef = useRef<RTCPeerConnection | null>(null)
   const connectionDropTimer = useRef<number | null>(null)
   const iceRestartAttempts = useRef(0)
@@ -557,6 +566,8 @@ export function VideoCallProvider({ children }: { children: ReactNode }) {
         audioEnabled,
         videoEnabled,
         busyMessage,
+        userId,
+        subtitles,
       }}
     >
       {children}
@@ -582,6 +593,8 @@ export function VideoCallOverlay() {
     toggleVideo,
     audioEnabled,
     videoEnabled,
+    userId,
+    subtitles,
   } = useVideoCall()
   const localVideo = useRef<HTMLVideoElement>(null)
   const remoteVideo = useRef<HTMLVideoElement>(null)
@@ -611,6 +624,9 @@ export function VideoCallOverlay() {
                         : 'Connecting…')}
             </p>
           </div>
+          {call.status === 'active' && subtitles.status === 'on' && (
+            <span className="call-badge">Subtitles on</span>
+          )}
         </header>
         <div className="call-videos">
           {call.status === 'active' ? (
@@ -635,7 +651,13 @@ export function VideoCallOverlay() {
           ) : localStream ? (
             <div className="local-video remote-placeholder">Microphone only</div>
           ) : null}
+          {call.status === 'active' && (
+            <SubtitleCaptions subtitles={subtitles} userId={userId} peerName={call.peerName} />
+          )}
         </div>
+        {call.status === 'active' && (
+          <SubtitleBar subtitles={subtitles} userId={userId} peerName={call.peerName} />
+        )}
         {call.status === 'incoming' ? (
           <div className="call-actions">
             <button className="call-decline" onClick={declineCall}>
@@ -652,6 +674,7 @@ export function VideoCallOverlay() {
               {localStream?.getVideoTracks().length ? (
                 <button onClick={toggleVideo}>{videoEnabled ? 'Camera off' : 'Camera on'}</button>
               ) : null}
+              {call.status === 'active' && <SubtitleButton subtitles={subtitles} userId={userId} />}
               <button className="call-decline" onClick={endCall}>
                 {call.status === 'outgoing' ? 'Cancel call' : 'End call'}
               </button>

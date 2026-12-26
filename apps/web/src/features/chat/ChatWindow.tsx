@@ -6,6 +6,11 @@ import { socket } from '../../lib/socket'
 import { fetchWithRetry } from '../../lib/fetchWithRetry'
 import { enqueueMessage } from '../../lib/messageQueue'
 import { postAi } from '../../lib/aiClient'
+import {
+  isSupportedLanguage,
+  readPreferredLanguage,
+  savePreferredLanguage,
+} from '../../lib/languagePreference'
 import { useVideoCall } from './useVideoCall'
 import type {
   ActionItem,
@@ -14,6 +19,7 @@ import type {
   RewriteTone,
   SearchResult,
 } from '@xolo/protocol'
+import { supportedLanguages } from '@xolo/protocol'
 import { MediaImage } from './MediaImage'
 const api = import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
 const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -21,21 +27,6 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const MAX_IMAGES = 3
 
 type SelectedImage = { id: string; file: File; previewUrl: string }
-
-const LANGUAGES = [
-  'English',
-  'Spanish',
-  'French',
-  'German',
-  'Portuguese',
-  'Hindi',
-  'Bengali',
-  'Arabic',
-  'Chinese',
-  'Japanese',
-  'Russian',
-  'Urdu',
-]
 
 type AssistantState = {
   chatId: string
@@ -100,7 +91,7 @@ export function ChatWindow({
   const [rewriting, setRewriting] = useState(false)
   const [rewriteTone, setRewriteTone] = useState<RewriteTone>('casual')
   const [composing, setComposing] = useState(false)
-  const [targetLanguage, setTargetLanguage] = useState('English')
+  const [targetLanguage, setTargetLanguage] = useState<string>(readPreferredLanguage)
   const [translatingDraft, setTranslatingDraft] = useState(false)
   const [translations, setTranslations] = useState<Record<string, string>>({})
   const [translatingKey, setTranslatingKey] = useState<string | null>(null)
@@ -1044,10 +1035,13 @@ export function ChatWindow({
           <select
             className="ai-select"
             value={targetLanguage}
-            onChange={(e) => setTargetLanguage(e.target.value)}
+            onChange={(e) => {
+              setTargetLanguage(e.target.value)
+              if (isSupportedLanguage(e.target.value)) savePreferredLanguage(e.target.value)
+            }}
             aria-label="Target language"
           >
-            {LANGUAGES.map((language) => (
+            {supportedLanguages.map((language) => (
               <option key={language} value={language}>
                 {language}
               </option>

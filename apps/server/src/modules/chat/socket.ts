@@ -42,7 +42,7 @@ async function emitPresenceSnapshot(
   )
 }
 
-type ActiveCall = {
+export type ActiveCall = {
   callId: string
   chatId: string
   callerId: string
@@ -50,8 +50,22 @@ type ActiveCall = {
   accepted: boolean
   timer: ReturnType<typeof setTimeout>
 }
+type CallEndedListener = (call: ActiveCall) => void
 const activeCalls = new Map<string, ActiveCall>()
 const callByUser = new Map<string, string>()
+const callEndedListeners = new Set<CallEndedListener>()
+
+export function getActiveCall(callId: string): Readonly<ActiveCall> | undefined {
+  return activeCalls.get(callId)
+}
+
+// Lets other modules (such as call subtitles) clean up when an accepted call ends.
+export function onCallEnded(listener: CallEndedListener) {
+  callEndedListeners.add(listener)
+  return () => {
+    callEndedListeners.delete(listener)
+  }
+}
 
 function clearCall(
   io: Server<ClientToServerEvents, ServerToClientEvents>,
@@ -69,6 +83,13 @@ function clearCall(
     callerId: call.callerId,
     calleeId: call.calleeId,
   })
+  for (const listener of callEndedListeners) {
+    try {
+      listener(call)
+    } catch (error) {
+      console.error('[call] ended listener failed', { callId: call.callId, error })
+    }
+  }
   io.to(`user:${call.callerId}`)
     .to(`user:${call.calleeId}`)
     .emit('call:ended', { callId: call.callId, chatId: call.chatId, reason })
