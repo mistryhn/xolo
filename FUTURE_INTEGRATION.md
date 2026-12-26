@@ -29,7 +29,7 @@ This file tracks implemented AI features, future ideas, and the recommended next
 
 ### Calls
 
-- **Live Translated Subtitles** — Show live subtitles during 1:1 video calls, translated into each viewer's chosen language. Both participants must agree; each browser captures its own microphone with an AudioWorklet, detects phrases by pauses, and streams 16 kHz PCM over Socket.IO. The server transcribes and translates each phrase in one Gemini call and sends lines to both people. Nothing is stored, subtitles stop automatically at a per-call time limit or after repeated failures, and audio is rate limited per connection.
+- **Live Translated Subtitles** — Show live subtitles during 1:1 video calls, translated into each viewer's chosen language. Both participants must agree; each browser captures its own microphone with an AudioWorklet, detects phrases by pauses, and streams 16 kHz PCM over Socket.IO. The server transcribes and translates each phrase in one Gemini call and sends lines to both people. Nothing is stored, subtitles stop automatically at a per-call time limit or after repeated failures, and audio is rate limited per connection. Quiet phrases are turned up before transcription, and broken `\u` escapes in Gemini's JSON are repaired.
 
 ### Safety & Moderation
 
@@ -63,6 +63,14 @@ Extend the implemented translated subtitles by saving call transcripts and gener
 - Generate a summary, decisions, and action items with a BullMQ job when the call ends
 - Post notes into the chat as a `call_notes` message so semantic search and the RAG assistant can find them
 - Transcript retention and cleanup
+
+### Live Subtitle Follow-Ups
+
+Found while testing live subtitles:
+
+- **Per-minute request budget** — Each phrase is one Gemini request. Skip phrases (instead of failing) when close to the provider's requests-per-minute limit, so free-tier keys degrade gracefully.
+- **Spoken-language hint** — Pass each speaker's chosen language to Gemini as a hint, so short or unclear clips are not guessed as the wrong language.
+- **State resync after reconnect** — Calls and subtitle sessions live in server memory. After a server restart, browsers still show the call as connected; add a way to resync or end the call cleanly.
 
 ### Word-by-Word Streaming Subtitles
 

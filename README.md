@@ -193,7 +193,7 @@ How it works:
 
 1. Each browser captures only its own microphone with an AudioWorklet, converting it to 16 kHz mono 16-bit PCM in 100 ms frames.
 2. A small voice detector in the browser sends only phrases of speech (with a short lead-in) and skips silence, so quiet periods cost nothing.
-3. The server collects each phrase (0.4–10 seconds), wraps it as WAV, and asks Gemini to transcribe it and translate it into the listener's language in one call.
+3. The server collects each phrase (0.4–10 seconds), turns quiet phrases up to a consistent volume, wraps it as WAV, and asks Gemini to transcribe it and translate it into the listener's language in one call.
 4. The line is sent to both people over Socket.IO. Speakers see their own words; listeners see the translation with the original underneath.
 
 Privacy and limits:
@@ -212,7 +212,15 @@ CALL_SUBTITLES_CONCURRENCY=4
 AI_TRANSCRIBE_MODEL=
 ```
 
-For development only, set `CALL_SUBTITLES_DEBUG_AUDIO_DIR=./subtitle-debug` to save each phrase the server receives as a WAV file so you can listen to the audio quality. Leave it unset everywhere else, since it writes call audio to disk.
+For development only, set `CALL_SUBTITLES_DEBUG_AUDIO_DIR=./subtitle-debug` to save each phrase the server receives as a WAV file so you can listen to the audio quality. Leave it unset everywhere else, since it writes call audio to disk, and delete the folder when you are done.
+
+Gemini quota: every spoken phrase is one Gemini request, and a normal conversation produces a phrase every few seconds per person. The Gemini free tier (15 requests per minute for `gemini-3.5-flash-lite`) is not enough for a continuous conversation; when the quota runs out, phrases fail and subtitles switch off after three failures in a row. Use a paid tier, or set `AI_TRANSCRIBE_MODEL` to a model with a higher limit, for real use.
+
+Testing tips:
+
+- Test with two devices if you can. Two tabs on one computer share one microphone, so every sentence is subtitled twice, and Chrome's echo cancellation turns your voice down because the other tab plays it back.
+- On one computer, press **Mute** in one tab so only the other tab listens, and mute the site's sound (right-click the tab, then **Mute site**).
+- The dev server restarts when server files change, which drops calls in progress. Start a new call after a restart.
 
 ## Scripts
 
